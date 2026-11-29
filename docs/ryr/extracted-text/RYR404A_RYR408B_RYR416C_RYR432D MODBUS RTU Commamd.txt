@@ -1,0 +1,391 @@
+# RYR404A_RYR408B_RYR416C_RYR432D MODBUS RTU Commamd.pdf
+
+=== стр. 1 ===
+RYR404A_RYR408B_RYR416C_RYR432D
+MODBUS RTU Commamd
+Demo:
+MODBUS command (function code, write 05/06/15/16, read 01/03)
+Note :
+1 MODBUS command must be HEX
+2 The Slave Address (Device Address) must be consistent with the DIP switch (A0-A5)
+3 The baud rate must be consistent with the baud rate selected by the DIP switch.
+4 If the slave address and baud rate are correct but still cannot communicate, please short
+the RES jumper on the board for 5 seconds to restore the factory settings.
+Product overview：
+Channels SKU Output type
+4 RYR404A NC COM NO
+8 RYR408B NC COM NO
+16 RYR416C COM NO
+32 RYR432D COM NO
+Supported function codes:
+Function
+Code
+Modbus
+Address
+(PLC)
+Register
+Address
+Describe
+01： 00001 0x0000-0x001F
+(0-3/7/15/31)
+Read DO digital output status (relay)
+05： 00001 0x0000-0x001F
+(0-3/7/15/31)
+Write a single DO digital output (relay)
+15： 00001 0x0000-0x001F
+(0-3/7/15/31)
+Write multiple DO digital output (relay)
+03 40001
+0x0080-0x00FF
+(128-255)
+Read special function registers (baud rate 485
+address, etc.)
+06 40001
+0x0080-0x00FF Write a single special function register (baud
+
+=== стр. 2 ===
+(128-255) rate 485 address, etc.)
+16(0x10) 40001
+0x0080-0x00FF
+(128-255)
+Write multiple special function registers (baud
+rate 485 address, etc.)
+All states are mapped into 4xxxx range registers. The user can monitor the input and output
+status of the module by reading or modifying the value of the 4xxxx interval register (03 06
+16 function code)
+Register
+address
+Register contents Register
+value
+Remarks R/W
+0x0000-0x001F
+(0-3/7/15/31)
+DO digital output A register represents a channel
+The following commands are supported:
+Open: 0x0100
+Close:0x0200
+Self-locking: 0x0300
+Interlock: 0x0400
+Momentary: 0x0500
+Delay: 0x06XX(XX=00-FF) unit: second
+Open all: 0x0700
+Close all: 0x0800
+R/W
+0x0080-0x0081
+(128-129)
+DO digital output (one bit represents one channel)
+Digital output state
+0-3/7/15/31 bits
+R/W
+The following are special function registers:
+0x00FB
+(251)
+Factory Reset 00 Factory Reset：
+Enter the following
+command at the current
+baud rate:
+FF 06 00 FB 00 00 ED E5
+R/W
+0x00FC
+(252)
+Command Return
+Time
+0-25 Time interval for command
+return (unit: 40MS) Setting
+value: 0-25
+R/W
+0x00FD
+(253)
+RS485 address
+(Slave ID)
+Read address：FF 03 00 FD 00 01 00 24；
+This register is read-only, and parameters
+can be set through DIP switches.
+R
+0x00FE
+(254)
+Baud rate 0:9600
+1:19200
+2:38400
+3:115200
+This register is read-only, and parameters
+can be set through DIP switches.
+R
+0x00FF
+(255)
+Parity 0-2 0 None Parity
+1 Even Parity
+R/W
+
+=== стр. 3 ===
+2 Odd Parity
+9600 Band ,8 Data bits,None Parity,1 Stop Bit。
+MODBUS commands you can use "Modbus Poll" input, as shown below
+（CRC check generated automatically）
+You can also use HyperTerminal serial input, as shown below
+（Manually add CRC check）
+
+=== стр. 4 ===
+In addition to supporting the 01/05/15 function, the output control
+command also supports the 03/06/16 function code
+One register represents one channel (register address: 0x0000-0x001F)
+A register represents a channel
+The following commands are supported:
+Open: 0x0100
+Close:0x0200
+Self-locking: 0x0300
+Interlock: 0x0400
+Momentary: 0x0500
+Delay: 0x06XX(XX=00-FF) unit: second
+Open all: 0x0700
+Close all: 0x0800
+Example:
+Channel 1 Open: 01 06 00 00 01 00 88 5A
+Channel 1 Close: 01 06 00 00 02 00 88 AA
+Channel 1 Self-locking: 01 06 00 00 03 00 89 3A
+Channel 1 Interlock: 01 06 00 00 04 00 8B 0A
+Channel 1 Momentary: 01 06 00 00 05 00 8A 9A
+Channel 1 Delay 10 seconds: 01 06 00 00 06 0A 0A 6D
+Channel 1 Delay 100 seconds: 01 06 00 00 06 64 8B 81
+Channel 2 Open: 01 06 00 01 01 00 D9 9A
+Channel 2 Close: 01 06 00 01 02 00 D9 6A
+Channel 2 Self-locking: 01 06 00 01 03 00 D8 FA
+Channel 2 Interlock: 01 06 00 01 04 00 DA CA
+Channel 2 Momentary: 01 06 00 01 05 00 DB 5A
+Channel 2 Delay 10 seconds: 01 06 00 01 06 0A 5B AD
+Channel 2 Delay 100 seconds: 01 06 00 01 06 64 DA 41
+Open all channels: 01 06 00 00 07 00 8B FA
+Close all channels: 01 06 00 00 08 00 8E 0A
+16 (0X10) function code
+Open channels 1-16: 01 10 00 00 00 10 20 01 00 01 00 01 00 01 00 01 00 01 00
+01 00 01 00 01 00 01 00 01 00 01 00 01 00 01 00 01 00 01 0 0 34 6D
+Close channels 1-4: 01 10 00 00 00 04 08 02 00 02 00 02 00 02 00 36 99
+Close channels 5-8: 01 10 00 04 00 04 08 02 00 02 00 02 00 02 00 C7 56
+
+=== стр. 5 ===
+1. Read DO switching output status:
+Send data
+Returns data
+Modbus Address(PLC)：00001-00032
+RS485 address : 0x01~0x3F
+Function code: 0x01
+Register address:0x0000-0x001F
+Read number :0x0001-0x0020
+For example, read the status of DO digital output of channel 0-7:
+Send data(address 1): 01 01 00 00 00 08 3D CC
+Return data : 01 01 01 7C 50 69
+01 RS485 address, 01 function code, 01 length, 7C refers to the current
+DO digital output status, converted to binary 0111 1100, indicating
+that 2/3/4/5/6 channels have output, and other channels have no output.
+In addition, the DO digital output is also mapped to the 40000
+interval register. The user can read the value of the DO digital output
+through the 03 function code.
+Modbus Address(PLC)：40129
+RS485 address : 0x01~0x3F
+Function code:0x03
+Register address:0x0080
+Read number: 0x0008
+For example, read the status of DO digital output of channel 0-7:
+Send data(address 1): 01 03 00 80 00 01 85 E2
+Return data : 01 03 02 00 7C B9 A5
+01 RS485 address, 03 function code, 02 length, 0203refers to the
+current DO digital output status, converted to binary 0000 0000 0111
+1100, indicating that 2/3/4/5/6 channels have output, and other
+channels no output.
+RS485 address
+(Station address)
+(1)
+Functio
+n (1)
+Register address
+(2)
+Read number (2) CRC16(2
+)
+RS485 address
+(Station address)
+(1)
+Functio
+n (1)
+Number of bytes
+(1)
+data (n) CRC16(2
+)
+
+=== стр. 6 ===
+2. Write single DO digital output status :
+Send data
+Returns data
+Modbus Address(PLC)：00001-00008
+RS485 address : 0x01~0x3F
+Function code:0x05
+Register address:0x0000-0x0007
+For example 1, Write channel 0 to ON, others OFF:
+Send data(address 1):01 05 00 00 FF 00 8C 3A
+Return data :01 05 00 00 FF 00 8C 3A
+For example 2, Write channel 5 to ON, others OFF:
+Send data(address 1):01 05 00 05 FF 00 9C 3B
+Return data :01 05 00 05 FF 00 9C 3B
+For example 3, Write channel 7 to ON, others OFF:
+Send data(address 1):01 05 00 07 FF 00 3D FB
+Return data :01 05 00 07 FF 00 3D FB
+In addition, the DO digital output is also mapped to the 40000 interval
+register. The user can write the DO digital output value through the
+06/16 function code.
+Modbus Address(PLC)：40129
+RS485 address :0x01~0x3F
+Function code:0x06/0x10
+Register address:0x0080
+For example, Write channel 0/3 to ON, others OFF:
+Send data(address 1):01 06 00 80 00 09 48 24
+Return data :01 06 00 80 00 09 48 24
+RS485 address
+(Station address)
+(1)
+Functio
+n (1)
+Register address
+(2)
+Read number (2) CRC16(2
+)
+RS485 address
+(Station address)
+(1)
+Functio
+n (1)
+Number of bytes
+(1)
+data (n) CRC16(2
+)
+
+=== стр. 7 ===
+3.Write multiple DO digital output status (relay output):
+Send data
+Returns data
+Modbus Address(PLC)：00001-00008
+RS485 address :0x01~0x3F
+Function code:0x0F
+Register address:0x0000-0x0007
+For example 1, Write channel 0-8 to OFF:
+Send data(address 1): 01 0F 00 00 00 08 01 00 FE 95
+Return data : 01 0F 00 00 00 08 54 0D
+For example 1, Write channel 0-8 to ON:
+Send data(address 1): 01 0F 00 00 00 08 01 FF BE D5
+Return data : 01 0F 00 00 00 08 54 0D
+For example 3, Write channel 0/3/7 to ON, others OFF:
+Send data(address 1): 01 0F 00 00 00 08 01 89 3F 33
+Return data : 01 0F 00 00 00 08 54 0D
+In addition, the DO digital output is also mapped to the 40000 interval
+register. The user can write the DO digital output value through the
+06/16 function code.
+Modbus Address(PLC)：40129
+RS485 address :0x01~0x3F
+Function code:0x06/0x10
+Register address:0x0080
+For example, Write channel 0/3 to ON, others OFF:
+Send data(address 1):01 06 00 80 00 09 48 24
+Return data :01 06 00 80 00 09 48 24
+RS485 address
+(Station address)
+(1)
+Functio
+n (1)
+Register address
+(2)
+Read number (2) CRC16(2
+)
+RS485 address
+(Station address)
+(1)
+Functio
+n (1)
+Number of bytes
+(1)
+data (n) CRC16(2
+)
+
+=== стр. 8 ===
+Special function Register
+The RS485 Address(Slave ID) and BaudRate are selected by the DIP
+switches on the board, and other parameters are configured through
+registers:
+1.Set Command(Date) Return Time
+Send data
+Returns data
+RS485 address
+(Station address)
+(1)
+Functio
+n (1)
+Register address
+(2)
+Read number (2) CRC16(2
+)
+RS485 address
+(Station address)
+(1)
+Functio
+n (1)
+Number of bytes
+(1)
+data (n) CRC16(2
+)
+
+=== стр. 9 ===
+Modbus Address(PLC)：40253
+RS485 address :0x01~0x3F
+Function code:Write 0x06/0x16;Read 0x03
+Register address:0x00FC(252)
+Value: 2 bytes (values 0-25)
+For example, set the data return delay to 200ms
+Send data(address 1):01 06 00 FC 00 05 89 F9
+Return data :01 06 00 FC 00 05 89 F9
+Return the delay time calculation formula:X = 05 * 40 = 200MS
+Note: The maximum can be set to 1000MS. If it exceeds 1000MS, that is,
+the setting value is greater than 25, and the data return delay will be
+initialized.
+That is: 01 06 00 FC 00 20 48 22 can make the data return delay to restore
+initialization 0
+2.Set Parity
+Send data
+Returns data
+Modbus Address(PLC)：40256
+RS485 address :0x01~0x3F
+Function code:Write 0x06/0x16;Read 0x03
+Register address:0x00FF(255)
+Value: 2 bytes (values 0-2)
+For example, set the parity to Even parity
+Send data(address 1):01 06 00 FF 00 01 78 3A
+Return data :01 06 00 FF 00 01 78 3A
+0 None Parity 1 Even Parity 2 Odd Parity
+Note: 1. When using this command, the module is powered on again, and the check
+digit will be updated!
+2. When the setting is greater than 2, the default value will be restored to 0
+after powering on again, and there will be no verification.
+RS485 address
+(Station address)
+(1)
+Functio
+n (1)
+Register address
+(2)
+Read number (2) CRC16(2
+)
+RS485 address
+(Station address)
+(1)
+Functio
+n (1)
+Number of bytes
+(1)
+data (n) CRC16(2
+)
+
+=== стр. 10 ===
+3. Factory reset:
+If the R485 Address(Slave ID) and BaudRate are consistent with those on
+the DIP switch and still cannot communicate, please restore the factory
+settings.
+The first method: Restore the hardware to factory settings: short the RES
+jumper of the board for 5 seconds, then power on again.
+Second type: Send command to restore factory settings: FF 06 00 FB 00 00
+ED E5

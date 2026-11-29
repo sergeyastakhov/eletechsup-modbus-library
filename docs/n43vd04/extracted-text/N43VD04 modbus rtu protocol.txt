@@ -1,0 +1,246 @@
+# N43VD04 modbus rtu protocol.docx
+
+N43VD04 Modbus rtu protocol
+Function code
+<<TABLE>>
+RS485 address(Station address) (1) | Function (1) | Register address (2) | Read number (2) | CRC16 (2)
+ | 03 Read |  |  | 
+ | 06 Write |  |  | 
+ | 16(0x10) Write multiple registers |  |  | 
+<<ENDTABLE>>
+<<TABLE>>
+Read-only register,Read Function code Is 03
+Register address | Register contents | Number of bytes | Units | Remarks
+0x0000 | (CH1)V1voltage value | 2 | 0.01V | such as:Get 0x014ADecimal 330Voltage = 330 * 0.01 = 3.3V
+0x0001 | (CH2)V2voltage value |  |  | 
+0x0002 | (CH3)V3voltage value | 2 |  | 
+0x0003 | (CH4)V4voltage value |  |  | 
+Read / write register; Read function code is 03 ,Write function code is 06or 16
+0X0070(112) | (CH1)V1voltage ratio | 2 | 0.1%millesimal | This value can be corrected when the voltage/Current reading deviation is greater than 1%, such as:1000 means 1:11010: 1% increase990: 1% decrease
+0X0071(113) | (CH2)V2 voltage ratio |  |  | 
+0X0072(114) | (CH3)C1 Current ratio |  |  | 
+0X0073(115) | (CH4)C2 Current ratio |  |  | 
+ |  |  |  | 
+0x00FB(251) | Restore factory setting |  | Address code is 0XFF, enter the following instructions to the current port rate to restore the factory setting:FF 06 00 FB 00 00 ED E5
+0x00FC(252) | Return to the data interval after receiving the command(0-25） | 2 | 40MS | Such as：reading 0X0019Decimal system is 25Time delay=25*40=1000ms
+0x00FD(253) |  | 2 | RS485 address | Read the address:0XFFWrite the address:1-247
+0x00FE(254) | Baud rate | 2 | 0x0000-0x0005 | 0~5 0:12001:2400 2:48003:9600（tacitly approve）4:19200 5：factory data reset
+0x00FF(255) |  |  |  | HoldRegister is readable and writable
+<<ENDTABLE>>
+Serial port rate：9600（can set），N，8，
+Modbus RTU Communication protocols：
+Read the voltage in the current channel 1-4
+Send data
+<<TABLE>>
+RS485 address(Station address) (1) | Function (1) | Register address (2) | Read number (2) | CRC16(2)
+<<ENDTABLE>>
+Return data
+<<TABLE>>
+RS485 address(Station address) (1) | Function (1) | Register address (2) | Read number (2) | CRC16(2)
+<<ENDTABLE>>
+RS485 address(Slave ID) : 0x01~0xFE
+Function code: 0x03
+Register address：0x0000-0x0003，Corresponding to the 1-4 channel simulation quantities
+Number of reads：0x0001-0x0004
+The returned voltage data that is two bytes in length,High in the front low and after，Converting these bytes to 10 decimal numbers and dividing by 100 is the current voltage value，unit is 0.01V；such as：
+Send data（Address is1）：01 03 00 00 00 01 84 0A (00 indicates channel 1)
+Return data：01 03 02 00 DB F8 1F
+01 address code，03function code，02length，F8 1F crc16
+00DB is voltage value，Convert it to a 10-decimal system =219，219/100=2.19v
+Return data：01 03 02 01 4B F9 E3
+Read the 485 address code
+Send data
+<<TABLE>>
+RS485 address(Station address) (1) | Function (1) | Register address (2) | Read number (2) | CRC16(2)
+<<ENDTABLE>>
+Return data
+<<TABLE>>
+RS485 address(Station address) (1) | Function (1) | Register address (2) | Read number (2) | CRC16(2)
+<<ENDTABLE>>
+Address code :0xff
+Function code : 0x03
+Register address:0x00FD
+Number of reads:0x0001
+Such as：
+Send data：FF 03 00 FD 00 01 00 24
+Return data: FF 03 02 00 01 50 50
+FF address code，03 function code ，02 length，01 Current module address，50 50 crc16
+Note：With this command, there can be only one temperature module on the bus 485，More than one will go wrong!
+Set the 485 Address:
+Send data
+<<TABLE>>
+RS485 address(Station address) (1) | Function (1) | Register address (2) | Read number (2) | CRC16(2)
+<<ENDTABLE>>
+Return data
+<<TABLE>>
+RS485 address(Station address) (1) | Function (1) | Register address (2) | Read number (2) | CRC16(2)
+<<ENDTABLE>>
+Address code :0x01~0XFE
+Function code：0x0006
+Register address：0x00FD
+Set content：2bytes (value 1-247)
+For example, the current 485 address is 1, to change the 485 address to 3:
+Send data（address is 1）:01 06 00 FD 00 03 58 3B
+Return data：01 06 00 FD 00 03 58 3B
+Read the serial port Baud rate:
+Send data
+<<TABLE>>
+RS485 address(Station address) (1) | Function (1) | Register address (2) | Read number (2) | CRC16(2)
+<<ENDTABLE>>
+Return data
+<<TABLE>>
+RS485 address(Station address) (1) | Function (1) | Register address (2) | Read number (2) | CRC16(2)
+<<ENDTABLE>>
+Address code: 0x01~0xFE
+Function code: 0x0003
+Register address：0x00FE
+Number of reads：0x0001
+Such as:
+Send data（address is 1）:01 03 00 FE 00 01 E5 FA
+Return data：01 03 02 00 03 F8 45
+01 address code，03 function code ，02 length，03 Refers to the current Baud rate of 9,600 ，F8 45 crc16
+The Baud rate corresponds to the numbers：0:1200 1:2400 2:4800 3:9600 4:19200
+Set the serial port Baud rate
+Send data
+<<TABLE>>
+RS485 address(Station address) (1) | Function (1) | Register address (2) | Read number (2) | CRC16(2)
+<<ENDTABLE>>
+Return data
+<<TABLE>>
+RS485 address(Station address) (1) | Function (1) | Register address (2) | Read number (2) | CRC16(2)
+<<ENDTABLE>>
+Address code: 0x01~0xFE
+Function code: 0x0006
+Register address：0x00FE
+Set content：2bytes (value 0-4)
+For example, to change the port rate to 4,800:
+Send data（address is 1）:01 06 00 FE 00 02 69 FB
+Return data：01 06 00 FE 00 02 69 FB
+The Baud rate corresponds to the numbers：0:1200 1:2400 2:4800 3:9600
+4:19200 5:factory data reset
+Notes：1 The Baud rate is updated when the module is back to the power using this command
+2 The Baud rate can be restored when the corresponding number is 5
+Such as ：01 06 00 FE 00 05 28 39
+Read the voltage ratio value
+Voltage value ratio, corrected when the voltage reading deviation is greater than 1%, with default 1000 (3E8)
+Send data
+<<TABLE>>
+RS485 address(Station address) (1) | Function (1) | Register address (2) | Read number (2) | CRC16(2)
+<<ENDTABLE>>
+Return data
+<<TABLE>>
+RS485 address(Station address) (1) | Function (1) | Register address (2) | Read number (2) | CRC16(2)
+<<ENDTABLE>>
+Address code: 0x01~0xFE
+Function code: 0x03
+Register address：0x0070-0x0073，Corresponding to the voltage ratio value of the 1-4 channel
+Number of reads：0x0001-0x0004
+Returns the data: permillage,0.1%
+for instance 1
+Send data：01 03 00 70 00 01 85 D1 70 Represents channel 1
+Return data：01 03 02 03 E8 B8 FA 03E8 is a proportional value, which is expressed in a decimal form1000，Divby 1000 is 1; indicates that channel 1 does not correct voltage value
+for instance 2
+Send data：01 03 00 71 00 01 D4 11 71 Represents channel 2
+Return data：01 03 02 03 DE 38 EC 03DEis a proportional value, which is expressed in a decimal form990，Divby 1000 is 0.99；It indicates that the reading of channel 2 is 0.99 times the actual acquisition value
+Set the voltage ratio value
+Voltage value proportional value, which can be corrected when the voltage reading deviation is greater than 1%, with a default of 1000
+Send data
+<<TABLE>>
+RS485 address(Station address) (1) | Function (1) | Register address (2) | Read number (2) | CRC16(2)
+<<ENDTABLE>>
+Return data
+<<TABLE>>
+RS485 address(Station address) (1) | Function (1) | Register address (2) | Read number (2) | CRC16(2)
+<<ENDTABLE>>
+Address code: 0x01~0xFE
+Function code:0x06
+Register address：0x0070-0x0073，Corresponding to the voltage ratio value of the 1-4 channel
+Setting value:2 Bytes,unit 0.1%,Setting this value to 1000 (3E8) indicates that the voltage value has not changed
+for instance 1:The actual voltage of channel 1 is 5.00V, but the read-out value is only 4.00V. The ratio deviation is 5 / 4=1.25, and change the corrected value to 1250, namely the voltage can be corrected.
+Send data：01 06 00 70 04 E2 0A 98
+Return data：01 06 00 70 04 E2 0A 98
+The Return data is the same as the Send data ,70 Represents channel 1,04 E2 indicates a correction value of 1250.
+for instance 2：The actual voltage of channel 2 is 4.00V, but when the read-out value reaches 5.00V. The ratio deviation is 4 / 5=0.8, and change the corrected value to 800, namely, the voltage can be corrected.
+Send data：01 06 00 71 03 20 D8 F9
+Return data：01 06 00 71 03 20 D8 F9
+The Return data is the same as the Send data ,08 Represents channel 2,03 20 indicates a correction value of 800.
+Read the interval value
+Time time value, the user can return the data interval time, the default value is 0
+Send data
+<<TABLE>>
+RS485 address(Station address) (1) | Function (1) | Register address (2) | Read number (2) | CRC16(2)
+<<ENDTABLE>>
+Return data
+<<TABLE>>
+RS485 address(Station address) (1) | Function (1) | Register address (2) | Read number (2) | CRC16(2)
+<<ENDTABLE>>
+Address code: 0x01~0xFE
+Function code: 0x0003
+Register address：0x00FC
+Number of reads:0x0001
+Such as：
+Send data（address is 1）:01 03 00 FC 00 01 44 3A
+Return data：01 03 02 00 00 B8 44
+01 address code，03 function code ，02 length，00 00 refers to the current interval value of 0 ，B8 44 crc16
+Set the interval time value:
+Interval time value, the user can return the data interval time after changing the sending command by setting the value.
+Send data
+<<TABLE>>
+RS485 address(Station address) (1) | Function (1) | Register address (2) | Read number (2) | CRC16(2)
+<<ENDTABLE>>
+Return data
+<<TABLE>>
+RS485 address(Station address) (1) | Function (1) | Register address (2) | Read number (2) | CRC16(2)
+<<ENDTABLE>>
+Address code: 0x01~0xFE
+Function code: 0x0006
+Register address：0x00FC
+Set content：2bytes (value 0-25)
+For example, to change the delay time to 1,000 m s:
+Send data（address is 1）:01 06 00 FC 00 19 88 30
+Return data：01 06 00 FC 00 19 88 30
+01 address code，06 function code ，02 length，00 19 A 25 with a decimal interval，88 30 crc16
+The module receives the command interval 25 * 40=1000ms before returning data
+Notes： The module is repowered when using this command and the interval is updated！
+Write multiple register operations simultaneously：
+This module supports writing on multiple registers simultaneously.
+Send data
+<<TABLE>>
+address code (1) | function code (1) | Register Address (2) | Number of writes (2) | Bytes (1) | Setting Up Content (n) | CRC16(2)
+<<ENDTABLE>>
+Return data
+<<TABLE>>
+RS485 address(Station address)(1) | Function (1) | Register address (2) | Read number (2) | CRC16(2)
+<<ENDTABLE>>
+Address code: 0x01~0xFE
+Function code: 0x10
+Register address：0x0070-0x0073，Corresponding to the voltage ratio value of the 1-4 channel
+0x00FC-0x00FE，Corresponding to the delay time value, 485 address value, serial port port rate value
+Number of writes:0x0001-0x0004
+for instance 1:The delay time value is also set as 25 (interval 1000ms), 485 address value 2 and serial port port rate value 1 (2400).
+Send data: 01 10 00 FC 00 03 06 00 19 00 02 00 01 5E BE ，Where the 00FC is the starting register address
+Return data：01 10 00 FC 00 03 40 38
+01 address code，10 function code ，00 03 Number of written registers 40 38 crc16
+Notes： The module repowers the interval with this command and the serial port baud rate are updated!
+for instance 2:Change the voltage ratio of channel 1-4 to 3F2 (1010)
+Send data: 01 10 00 70 00 04 08 03 F2 03 F2 03 F2 03 F2 7D FB
+Return data：01 10 00 70 00 04 C0 11
+Factory data reset:
+In addition to restoring the factory setting by setting the serial port Baud rate value, this module can also restore the module to the factory state through the register at the current Baud rate
+Send data
+<<TABLE>>
+RS485 address(Station address) (1) | Function (1) | Register address (2) | Read number (2) | CRC16(2)
+<<ENDTABLE>>
+Return data
+<<TABLE>>
+RS485 address(Station address) (1) | Function (1) | Register address (2) | Read number (2) | CRC16(2)
+<<ENDTABLE>>
+Address code: 0xFF
+Return data：0x0006
+Register address：0x00FB
+Set content：2bytes (value 0)
+Send data（address is FF）:FF 06 00 FB 00 00 ED E5
+Return data：FF 06 00 FB 00 00 ED E5
+Notes： The module repowers the interval with this command and the serial Baud rate are updated!
+The MODBUS instruction can be entered with "Modbus Poll", in the figure below
+You can also use the serial port super-terminal input, as shown in the figure below

@@ -1,0 +1,16 @@
+# N43VD04 Instructions.docx
+
+Features:
+Operating Voltage : DC 8-25V
+Operating Current：10-15MA
+MODBUS RTU Command support 03 06 16 function code
+The total measurement range of this module is 0-5V, 0-10V, 0-20V three versions, specifically look at the back of the module
+Voltage resolution is 0.01V,，measurement accuracy is 1%;if the error is greater than 1%,
+itcanbecalibrated
+MODBUS commands can be made serial HyperTerminal (serial assistant) OR PLC Enter;
+Under the MODBUS command mode, it can support up to 247 devices in parallel
+Size：45*30*15mm
+Weight：10g
+Modbus RTU Command Please refer to : "N43VD04 modbus rtu protocol"
+Wiring diagram:
+RS485Bus connection method

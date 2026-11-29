@@ -1,0 +1,64 @@
+# 25IOA08 25IOB16 25IOC32  Manual.pdf
+
+=== стр. 1 ===
+25IOA08 25IOB16 25IOC32 8-32CH RS485 IO Controller Manual
+1. Features:
+1 Working voltage: DC 7-25V (9V 12V 24V)
+2 Working current: 8-50MA
+3 8/16/32 photoelectrically isolated input ports, NPN/PNP(optional)
+4 8/16/32 DMOS PNP outputs (high level output, drive current 300MA)
+5 The default command has multiple output modes: six output modes: Open/Close/Toggle
+(Self-locking)/Latch(Inter-locking)/Momentary (Non-locking) /Delay .
+6 The input port can remotely control the output port of another board through the RS485 bus
+7 MODBUS command 1 supports 03 06 16 function code, MODBUS command 2 supports
+01/02/03/05/06/15/16 function code
+8 The maximum delay under MODBUS command 1 is 255 seconds.
+9 In MODBUS command mode, up to 64 devices can be supported in parallel.
+10 The default baud rate is 9600BPS, Can be
+set :1200/2400/4800/19200/38400/57600/115200BPS
+11 Sizes (Only Board): 61x72x18MM (8CH), 106x72x18MM (16CH), 196x72x18MM (32CH)
+
+=== стр. 2 ===
+12 Dimensions (Wth DIN Box): 64x80x30MM (8CH), 109x80x30MM (16CH), 199x80x30MM
+(32CH)
+14 Weight (Only Board): 46g (8CH), 80g (16CH), 152g (32CH),
+15 Weight (Wth DIN Box): 85g (8CH), 145g (16CH), 247g (32CH)
+16 Maximum load: The maximum load current of each channel is 300MA
+2. Glossary:
+Vo: equal to the working voltage DC 7-25V
+O1/2/3…32: 8/16/32 output ports, PNP high level output
+IN1/2/3...32: 8/16/32 input ports, NPN/PNP optional
+"Open": the output port outputs low level
+"Close": The output port outputs high impedance (floating)
+Momentary : Enter the Momentary command, the Rreceiver Relay is Open, delay of 0.5 seconds
+after, Relay is Close;
+Toggle : Enter the Toggle command, the Rreceiver Relay is Open, Enter the Toggle command
+again, Relay is Close;
+Latched : Enter the Channel 1 Latched command, the receiver Channel 1 is Open, the Channel 2 is
+Close.
+Enter the Channel 2 Latched command the receiver Channel 2 is Open, the Channel 1 is Close.
+Enter the Channel 3 Latched command the receiver Channel 1 is Close, the Channel 2 is Close.
+Delay : Enter the Delay command, the Rreceiver Relay is Open, delay of 0-9999 seconds(MODBUS
+command is 0-255 seconds )after, Relay is Close;
+During the delay, Eter the Close command, immediately close the relay
+Slave ID: A0-A5 is the slave ID, you can choose 64 different slave ID.
+Under the MODBUS command mode,the slave ID must be correct
+Command Description:
+Default,Please refer to “25IOA08 25IOB16 25IOC32 Modbus RTU Command 1(default)”
+M0 Shorted,Please refer to “25IOA08 25IOB16 25IOC32 Modbus RTU Command 2(M0
+Shorted)”
+
+=== стр. 3 ===
+3 .Output description
+4. Input and output wiring diagram:
+Application 1: Control 8/16/32 channel PNP switch output through RS485 bus
+
+=== стр. 4 ===
+Application 2: Read 8/16/32 Channel NPN/PNP switch input via RS485 bus
+Application 3: Input and Autput Amplifier(Input directly controls output)
+
+=== стр. 5 ===
+Application 4: 8-32CH Input Remote Control 8-32CH Output
+
+=== стр. 6 ===
+5 Typical applications:

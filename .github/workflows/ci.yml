@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - run: pip install --upgrade pip
+      - run: pip install -e ".[test]"
+      - name: Check formatting
+        run: ruff format --check .
+      - name: Lint
+        run: ruff check .
+      - name: Type check
+        run: mypy src
+      - name: Check README links
+        run: python scripts/check_readme_links.py README.md
+
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        modbus-connection: ["4.12.4", "latest"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - run: pip install --upgrade pip
+      - name: Raise modbus-connection to the latest release
+        if: matrix.modbus-connection == 'latest'
+        run: pip install -e ".[test]"
+      - name: Pin modbus-connection to the lower bound
+        if: matrix.modbus-connection != 'latest'
+        run: |
+          pip install -e ".[test]"
+          pip install "modbus-connection==${{ matrix.modbus-connection }}"
+      - name: Run tests
+        run: python -m pytest --cov=eletechsup_modbus_library --cov-report=term-missing

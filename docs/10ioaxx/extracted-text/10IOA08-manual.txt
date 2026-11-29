@@ -1,0 +1,45 @@
+# 10IOA08-8I8O RS485 Relay
+
+Текст распознан из документа производителя `sources/10IOA08/10IOA08-8I8O RS485 Relay.docx`.
+Файл создан автоматически; правки в него не вносятся, живой документ — `../DEVICE-FACTS.md`.
+
+10IOA08 8-channel RS485 IO controller manual
+Features:
+1:DC 12V (12V Version),DC 24V (24V Version)
+2.Standby current (all relays closed) 14MA, 1 relay open 40MA, 2 relays open 69MA, 3 relays open 95MA,4 relays open 122MA,5 relays open 149MA,6 relays open 174MA, 7 relays open 200MA,8 relays open 226MA
+3:8 photoelectric isolation Input ports (NPN low level active ).
+The input-output relationship can be set to various association modes through instructions(Self-lockingdefault)/Interlocking/Momentary/Interlocking/Output=Input)
+4: Support standard Modbus RTU command, function code, write 05/06/15/16 read 01/02/03
+5: With hardware reset function, with TVS anti-surge protection
+6 8 opto-isolated inputs (NPN), 8 relay outputs (upgraded relays, more durable)
+7 MODBUS commands can be made serial HyperTerminal (serial assistant) OR "Modbus Poll"Enter;
+8 Under the MODBUS command mode, it can support up to 64 devices in parallel
+8The default baud rate is 9600BPS. The baud rate can be selected by Conmand 2400 4800 9600 19200 38400 57600 115200BPS
+10 The parity can be none parity, even parity and odd parity
+11 The data sending and returning time can be set,with a maximum value of 1000ms
+12 Size: 136 * 72 * 12mm(Only PCB Board);138 * 82*40mm(with Din Rail Box)
+13 Weight: 143g(Only PCB Board);239g(with Din Rail Box)
+14 Maximum load: 10A / 250VAC, 10A / 125VAC, 10A / 30VDC, 10A / 28VDC, 10A / 12VDC
+DIN rail Box parameters:
+Product model: UM72
+Color: grey
+Width: suitable for PCB board width UM72(72mm)
+Insulation grade: flame-retardant VO grade
+Backplane length: suitable for 136 mm PCB boards
+Net weight: 99g
+Installation: DIN35 and C45 rail
+Glossary:
+NO : Relay normally open contact
+COM : Relay common contact
+NC : Relay normally closed contact
+Open : NO connection COM, NC disconnect COM
+Close : NO disconnect COM, NC connection COM
+Slave ID: A0-A5 is the slave ID, you can choose 64 different slave ID.
+Under the MODBUS command mode,the slave ID must be correct
+command Description, Please refer to"10IOA08-8channel RS485 IO input and output controller commamd"
+Typical applications:
+1 The dial switch (slave address) is invalid and can only control one module at a time.
+2、MODBUS command mode (HEX), you can control a variety of ways: Serial Hyper Terminal Control (need to manually add the CRC), Modbus Poll software control (software automatically add the CRC), PLC or MCU process control
+Wiring Diagram:
+1 DC 12V control circuit,Wiring diagram below. "LOAD" may be camera,LED lights, fans, motors and other DC 12V equipment
+2 DC 1-110VAC 85-265V control circuit,Wiring diagram below(Note:If not DC 12V load, need another DC 12V power supply). "LOAD" may be LED lights, fans, motors Lights, fluorescent lights, solar water heaters and other DC AC equipment

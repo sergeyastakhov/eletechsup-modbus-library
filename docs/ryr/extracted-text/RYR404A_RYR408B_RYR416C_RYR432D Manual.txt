@@ -1,0 +1,77 @@
+# RYR404A_RYR408B_RYR416C_RYR432D Manual.pdf
+
+=== стр. 1 ===
+RYR404A_RYR408B_RYR416C_RYR432D
+4-32 channel RS485 relay module manual
+
+=== стр. 2 ===
+Features
+Please refer to the MODBUS RTU protocol manual:
+“RYR404A_RYR408B_RYR416C_RYR432D MODBUS RTU Commamd”
+Channels 4 8 16 32
+SKU RYR404A RYR408B RYR416C RYR432D
+Working
+Voltage
+Two voltage versions :DC 12V/24V
+Stand-by
+Current
+5.3MA(12V) 6.6MA(12V) 4.8MA(12V) 4.8MA(12V)
+Relay ON
+Current
+(/ Channel)
+12V/30MA;
+24V/15MA
+12V/50MA;
+24V/25MA
+Protection Power supply anti-reverse
+RS485 TVS anti-surge protection
+Power supply Anti-reverse
+Overcurrent protection
+RS485 TVS anti-surge protection
+Modbus RTU
+Function code
+Write 05/06/15/16, Read 01/03
+Baud Rate 9600/19200/38400115200BPS(DIP switch setting)
+Parity None(Default)/Even/Odd
+DIN Box Optional with DIN BOX
+Size(MM)
+Only Board
+69*72*18MM 108*72*18MM 169*72*16MM 224*90*16MM
+Size(MM)
+With DIN Box
+73*82*38MM 112*82*38MM 173*82*36MM 228*106*36MM
+Weight(gram)
+Only Board
+71g 129g 175g 330g
+Weight(gram)
+With DIN Box
+128g 210g 294g 447g
+Relay size(MM) 19*15.4*155MM
+T78
+15.7*12.3*14MM
+T73
+Relay Contacts NC COM NO COM NO
+Relay
+Load Current
+10A 250VAC;15A 125VAC;
+10A 28VDC
+7A 120VAC;
+20A 14VDC
+
+=== стр. 3 ===
+First use:
+1 Check the 8-bit DIP switch: the first bit is on and the others are off. As shown in the picture
+2 Connect the DC power supply and USB to RS485: as shown in the figure
+3 When the board is powered on, the LED light flashes and then stays on.
+4 Open the serial port assistant software and select the corresponding serial port . The serial
+port parameters are: 9600 8 N 1;
+Data type (format) is: HEX
+5 Send a command to control the first relay: 01 06 00 00 03 00 89 3A
+
+=== стр. 4 ===
+As shown in the figure above, set the slave address and baud rate parameters through the
+DIP switch.
+As shown above, wiring diagram (all versions have the same principle)
+
+=== стр. 5 ===
+

@@ -1,0 +1,92 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "eletechsup-modbus-library"
+version = "0.1.0"
+description = "Modbus RTU protocol library for Eletechsup modules"
+readme = "README.md"
+requires-python = ">=3.14"
+license = { text = "MIT" }
+authors = [{ name = "Eletechsup integration developers" }]
+keywords = ["modbus", "rs485", "eletechsup", "home-assistant"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Framework :: AsyncIO",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.14",
+  "Typing :: Typed",
+]
+dependencies = ["modbus-connection>=4.12.4,<5"]
+
+[project.optional-dependencies]
+test = [
+  "mypy>=1.19",
+  "pytest>=9",
+  "pytest-asyncio>=1.2",
+  "pytest-cov>=7",
+  "ruff>=0.14",
+]
+
+[project.urls]
+Documentation = "https://github.com/sergeyastakhov/eletechsup-modbus-library#readme"
+Source = "https://github.com/sergeyastakhov/eletechsup-modbus-library"
+Issues = "https://github.com/sergeyastakhov/eletechsup-modbus-library/issues"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/eletechsup_modbus_library"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src/eletechsup_modbus_library", "tests", "README.md", "LICENSE"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+addopts = "-q --strict-markers"
+
+[tool.coverage.run]
+branch = true
+source = ["eletechsup_modbus_library"]
+
+[tool.coverage.report]
+fail_under = 95
+show_missing = true
+
+[tool.ruff]
+line-length = 100
+target-version = "py314"
+extend-exclude = ["docs", "build", "dist"]
+
+[tool.ruff.lint]
+select = ["ALL"]
+ignore = [
+  "D203",   # конфликтует с D211
+  "D213",   # конфликтует с D212
+  "COM812", # конфликтует с formatter
+  "ISC001", # конфликтует с formatter
+  "CPY001", # заголовок об авторских правах в этих файлах не ведётся
+  "ANN401", # валидаторы полей принимают Any по контракту modbus-connection
+  "TRY004", # транспорт ждёт ValueError от валидатора
+  "EM101",  # короткие сообщения об ошибках читаются лучше констант
+  "TRY003",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["ANN", "S101", "PLR2004", "D103", "INP001", "SLF001", "FBT", "ARG"]
+"scripts/*" = ["INP001", "T201"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.mypy]
+python_version = "3.14"
+strict = true
+files = ["src"]
+warn_unreachable = true
+
+[[tool.mypy.overrides]]
+module = "tests.*"
+disallow_untyped_defs = false

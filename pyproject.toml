@@ -5,19 +5,31 @@ build-backend = "hatchling.build"
 [project]
 name = "eletechsup-modbus-library"
 version = "0.1.0"
-description = "Modbus RTU protocol library for Eletechsup modules"
+description = "Async Modbus RTU library for Eletechsup relay, IO, PWM and measurement modules"
 readme = "README.md"
 requires-python = ">=3.14"
-license = { text = "MIT" }
-authors = [{ name = "Eletechsup integration developers" }]
-keywords = ["modbus", "rs485", "eletechsup", "home-assistant"]
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Sergey Astakhov" }]
+keywords = [
+  "modbus",
+  "modbus-rtu",
+  "rs485",
+  "modbus-connection",
+  "home-assistant",
+  "home-automation",
+  "eletechsup",
+  "asyncio",
+]
 classifiers = [
   "Development Status :: 4 - Beta",
   "Framework :: AsyncIO",
   "Intended Audience :: Developers",
-  "License :: OSI Approved :: MIT License",
+  "Operating System :: OS Independent",
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3.14",
+  "Topic :: Home Automation",
+  "Topic :: System :: Hardware",
   "Typing :: Typed",
 ]
 dependencies = ["modbus-connection>=4.12.4,<5"]
@@ -35,6 +47,7 @@ test = [
 Documentation = "https://github.com/sergeyastakhov/eletechsup-modbus-library#readme"
 Source = "https://github.com/sergeyastakhov/eletechsup-modbus-library"
 Issues = "https://github.com/sergeyastakhov/eletechsup-modbus-library/issues"
+Changelog = "https://github.com/sergeyastakhov/eletechsup-modbus-library/blob/main/CHANGELOG.md"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/eletechsup_modbus_library"]

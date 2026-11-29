@@ -44,5 +44,7 @@ jobs:
         run: |
           pip install -e ".[test]"
           pip install "modbus-connection==${{ matrix.modbus-connection }}"
+      - name: Show test environment
+        run: python -m pytest --version
       - name: Run tests
         run: python -m pytest --cov=eletechsup_modbus_library --cov-report=term-missing

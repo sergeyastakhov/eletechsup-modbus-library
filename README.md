@@ -86,6 +86,10 @@ ruff check .
 mypy src
 ```
 
+Pytest plugins come from their entry points. If `PYTEST_DISABLE_PLUGIN_AUTOLOAD` is set in the
+environment, pass them explicitly: `python -m pytest -p pytest_asyncio.plugin -p pytest_cov.plugin
+-p modbus_connection.pytest_plugin`.
+
 The transport is mocked on its boundary with the in-memory backend, so the tests need neither
 hardware nor a serial port. Every OpenSpec scenario of the change has a test; the requirement is
 named in the test module.

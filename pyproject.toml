@@ -56,7 +56,11 @@ packages = ["src/eletechsup_modbus_library"]
 include = ["src/eletechsup_modbus_library", "tests", "README.md", "LICENSE"]
 
 [tool.pytest.ini_options]
+# Plugins are discovered through their entry points: pytest-asyncio, pytest-cov and
+# modbus-connection all register themselves, so the suite must not list them again in a
+# conftest - a module registered twice under different names is a hard error.
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 addopts = "-q --strict-markers"
 

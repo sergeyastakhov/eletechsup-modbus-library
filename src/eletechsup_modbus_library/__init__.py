@@ -57,7 +57,7 @@ from .registry import (
     require_profile,
 )
 
-__version__: Final = "0.1.0"
+__version__: Final = "0.2.0"
 
 __all__ = [
     "BAUDRATES",

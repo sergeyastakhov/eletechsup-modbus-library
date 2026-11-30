@@ -1,8 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 - 2026-11-30
 
-Fixes found by the verification pass over 0.1.0.
+Fixes found by the verification passes over 0.1.0, and the change narrowed to what the library
+actually implements: requirements for families that do not exist yet moved to the changes that will
+bring those families.
 
 - A diagnostics dump reads registers directly: it no longer replaces the values shown by the
   entities and no longer notifies listeners.
@@ -11,7 +13,8 @@ Fixes found by the verification pass over 0.1.0.
 - Input and output channel bounds are checked against their own counts, so models with unequal
   counts are served correctly.
 - `ValueNotStoredError` for the bus address reports the field as `bus_address`; link settings report
-  register codes, and `stored` may be `None` when nothing could be read.
+  register codes, and `stored` may be `None` when the device reports no value at all. A read that
+  failed is a transport error and never turns into a not-stored result.
 - A baud rate outside the protocol raises `UnsupportedValueError` listing the supported rates instead
   of a range error.
 - Settings operations on a model without the settings block raise `UnsupportedOperationError` from

@@ -23,7 +23,7 @@ The caller owns the Modbus unit — a serial port, a TCP gateway, or the Home As
 integration. The library never opens or closes a connection.
 
 ```python
-from eletechsup_modbus_library import EletechsupDevice, RelationMode, require_profile
+from eletechsup_modbus_library import EletechsupDevice, Parity, RelationMode, require_profile
 
 device = EletechsupDevice(unit, require_profile("10IOA04"))
 
@@ -32,6 +32,13 @@ first_relay = device.digital_output(0)
 
 await device.async_set_digital_output(0, on=True)
 await device.async_set_relation(RelationMode.INTERLOCKING_PAIR)
+
+await device.async_set_auto_report(0)  # 0 disables the unsolicited reports
+await device.async_set_return_time(20)  # answer delay, in the family's steps
+await device.async_write_bus_address(4)  # verified; raises on DIP-addressed models
+await device.async_write_link_settings(baudrate=19200, parity=Parity.EVEN)
+await device.async_write_digital_outputs_mask(0b1001)  # whole mask, verified by a read
+await device.async_read_raw()  # raw registers for diagnostics, cache untouched
 ```
 
 Reading is split on purpose: `async_update_state()` is two single-register reads of the output and
@@ -91,8 +98,9 @@ environment, pass them explicitly: `python -m pytest -p pytest_asyncio.plugin -p
 -p modbus_connection.pytest_plugin`.
 
 The transport is mocked on its boundary with the in-memory backend, so the tests need neither
-hardware nor a serial port. Every OpenSpec scenario of the change has a test; the requirement is
-named in the test module.
+hardware nor a serial port. The change's `tasks.md` names the requirement behind each test group;
+scenarios that only a real device can show — reset behaviour, baud rate taking effect after a power
+cycle, the input-to-output link — are marked there as live checks.
 
 ## License
 

@@ -39,6 +39,8 @@ from .errors import (
     UnknownLayoutError,
     UnknownModelError,
     UnknownVariantError,
+    UnsupportedOperationError,
+    UnsupportedValueError,
     ValueNotStoredError,
     ValueOutOfRangeError,
 )
@@ -96,6 +98,8 @@ __all__ = [
     "UnknownLayoutError",
     "UnknownModelError",
     "UnknownVariantError",
+    "UnsupportedOperationError",
+    "UnsupportedValueError",
     "ValueNotStoredError",
     "ValueOutOfRangeError",
     "__version__",

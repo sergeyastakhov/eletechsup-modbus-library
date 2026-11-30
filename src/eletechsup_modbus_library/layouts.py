@@ -49,10 +49,21 @@ class Layout(ABC):
     the layout for the components to poll and lets the layout write outputs.
     """
 
-    def __init__(self, unit: ModbusUnit, profile: DeviceProfile) -> None:
-        """Keep the unit and the profile the layout works with."""
+    def __init__(
+        self,
+        unit: ModbusUnit,
+        profile: DeviceProfile,
+        variant: str | None = None,
+    ) -> None:
+        """Keep the unit, the profile and the chosen hardware variant."""
         self._unit = unit
         self._profile = profile
+        self._variant = variant
+
+    @property
+    def variant(self) -> str | None:
+        """The hardware variant this layout is bound to, if the family has any."""
+        return self._variant
 
     @abstractmethod
     def state_component(self) -> Component | None:
@@ -74,9 +85,14 @@ class Layout(ABC):
 class MaskRegistersLayout(Layout):
     """State and control are bit masks; outputs are also single coils."""
 
-    def __init__(self, unit: ModbusUnit, profile: DeviceProfile) -> None:
+    def __init__(
+        self,
+        unit: ModbusUnit,
+        profile: DeviceProfile,
+        variant: str | None = None,
+    ) -> None:
         """Create the write-only mask component once."""
-        super().__init__(unit, profile)
+        super().__init__(unit, profile, variant)
         self._output_mask = OutputMask(unit)
 
     def state_component(self) -> Component | None:

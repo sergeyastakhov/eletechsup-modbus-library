@@ -11,6 +11,8 @@ from eletechsup_modbus_library import (
     MaskRegistersLayout,
     Parity,
     RelationMode,
+    UnsupportedOperationError,
+    UnsupportedValueError,
     ValueNotStoredError,
     ValueOutOfRangeError,
     require_profile,
@@ -145,7 +147,8 @@ async def test_bus_address_write_reports_dip_model(
     mock_modbus_unit.on_write(keep_old)
     with pytest.raises(ValueNotStoredError) as error:
         await device.async_write_bus_address(5)
-    assert error.value.field == "address"
+    assert error.value.field == "bus_address"
+    assert (error.value.requested, error.value.stored) == (5, 1)
 
 
 async def test_link_settings_need_at_least_one_value(device: EletechsupDevice) -> None:
@@ -158,7 +161,7 @@ async def test_link_settings_reject_unknown_baudrate(
     device: EletechsupDevice, writes: list
 ) -> None:
     """A baud rate the protocol does not have is rejected."""
-    with pytest.raises(ValueOutOfRangeError):
+    with pytest.raises(UnsupportedValueError):
         await device.async_write_link_settings(baudrate=12345)
     assert writes == []
 
@@ -187,7 +190,8 @@ async def test_link_settings_report_ignored_write(
     mock_modbus_unit.on_write(keep_old)
     with pytest.raises(ValueNotStoredError) as error:
         await device.async_write_link_settings(baudrate=19200)
-    assert error.value.field == "baudrate"
+    assert error.value.field == "baudrate code"
+    assert (error.value.requested, error.value.stored) == (4, 3)
 
 
 async def test_factory_reset_is_written_once(
@@ -219,7 +223,8 @@ async def test_link_settings_report_ignored_parity(
     mock_modbus_unit.on_write(keep_old)
     with pytest.raises(ValueNotStoredError) as error:
         await device.async_write_link_settings(parity=Parity.EVEN)
-    assert error.value.field == "parity"
+    assert error.value.field == "parity code"
+    assert (error.value.requested, error.value.stored) == (2, 0)
 
 
 def _profile(**overrides: object):
@@ -277,11 +282,11 @@ async def test_profile_without_service_block_skips_the_settings(
     await device.async_update_settings()
     assert mock_modbus_unit.read_events == []
 
-    with pytest.raises(NotImplementedError):
+    with pytest.raises(UnsupportedOperationError):
         await device.async_set_relation(RelationMode.MOMENTARY)
-    with pytest.raises(NotImplementedError):
+    with pytest.raises(UnsupportedOperationError):
         await device.async_write_link_settings(parity=Parity.EVEN)
-    with pytest.raises(NotImplementedError):
+    with pytest.raises(UnsupportedOperationError):
         await device.async_factory_reset()
     assert writes == []
 

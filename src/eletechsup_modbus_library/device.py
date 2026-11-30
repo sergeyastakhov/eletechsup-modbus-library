@@ -20,6 +20,8 @@ from .const import (
 )
 from .errors import (
     ChannelOutOfRangeError,
+    UnsupportedOperationError,
+    UnsupportedValueError,
     ValueNotStoredError,
     ValueOutOfRangeError,
 )
@@ -29,7 +31,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterable
 
     from modbus_connection import ModbusUnit
-    from modbus_connection.model import Raw
+    from modbus_connection.model import Component, Raw, UpdateReport
 
 __all__ = ["EletechsupDevice", "SettingsSnapshot"]
 
@@ -41,8 +43,7 @@ _PARITY_BY_NAME: Final[dict[str, Parity]] = {
 _PARITY_NAME_BY_VALUE: Final[dict[Parity, str]] = {
     parity: name for name, parity in _PARITY_BY_NAME.items()
 }
-_BAUDRATE_MIN: Final = min(BAUDRATES.values())
-_BAUDRATE_MAX: Final = max(BAUDRATES.values())
+_BAUDRATE_CODES: Final[tuple[int, ...]] = tuple(sorted(BAUDRATES))
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,12 +63,14 @@ class EletechsupDevice(Device):
     """A single Eletechsup module of the mask layout on the bus.
 
     The object never opens a connection: it runs on the Modbus unit it is
-    given, so the transport stays with the caller.
+    given, so the transport stays with the caller. It also carries no register
+    addresses of its own: the layout it is given decides which components exist
+    and how an output is written.
 
     Signal accessors name the signal kind (``digital_output``,
-    ``digital_input``) instead of a bare ``output``/``input``: the same
-    family grows analog channels, and a generic name would then read as if
-    every channel were a bit.
+    ``digital_input``) instead of a bare ``output``/``input``: the same family
+    grows analog channels, and a generic name would then read as if every
+    channel were a bit.
     """
 
     def __init__(
@@ -81,7 +84,7 @@ class EletechsupDevice(Device):
         super().__init__(unit)
         self._profile = profile
         self._variant = ensure_variant(profile, variant)
-        self.layout = profile.layout(unit, profile)
+        self.layout = profile.layout(unit, profile, self._variant)
         self.state = self.layout.state_component()
         self.settings = self.layout.settings_component()
 
@@ -96,11 +99,21 @@ class EletechsupDevice(Device):
         return self._variant
 
     async def async_update_state(self) -> None:
-        """Read both masks."""
-        await self.async_poll(("state",))
+        """Read both masks.
+
+        A read that the device refused is raised instead of being left in the
+        poll report: after this call the state is either current or the caller
+        gets the transport error unmodified.
+        """
+        _raise_failed(await self.async_poll(("state",)))
 
     async def async_update_settings(self) -> None:
-        """Read the settings block in one request."""
+        """Read the settings block in one request.
+
+        Verification of a settings write reads the whole block rather than the
+        single register: the block is one request either way, and it leaves the
+        snapshot consistent with the device.
+        """
         await self.async_poll(("settings",))
 
     @property
@@ -115,13 +128,13 @@ class EletechsupDevice(Device):
 
     def digital_output(self, channel: int) -> bool | None:
         """Return the last known state of one digital output."""
-        self._check_channel(channel)
+        self._check_output(channel)
         mask = self.digital_outputs_mask
         return None if mask is None else bool(mask >> channel & 1)
 
     def digital_input(self, channel: int) -> bool | None:
         """Return the last known state of one discrete input."""
-        self._check_channel(channel)
+        self._check_input(channel)
         mask = self.digital_inputs_mask
         return None if mask is None else bool(mask >> channel & 1)
 
@@ -163,8 +176,22 @@ class EletechsupDevice(Device):
         )
 
     async def async_read_raw(self, names: Iterable[str] | None = None) -> Raw:
-        """Read raw registers of the named sub-systems, defaulting to all of them."""
-        return await super().async_read_raw(names or ("state", "settings"))
+        """Read raw registers of the named sub-systems, defaulting to all of them.
+
+        The registers are read straight from the unit, not through the
+        components, so a dump taken for diagnostics does not replace the values
+        the entities are showing and does not notify listeners.
+        """
+        raw: Raw = {"holding": {}}
+        for name in names or ("state", "settings"):
+            component = getattr(self, name)
+            if component is None:
+                continue
+            for start, end in component.register_ranges:
+                values = await self.modbus_unit.read_holding_registers(start, end - start + 1)
+                for offset, value in enumerate(values):
+                    raw["holding"][start + offset] = value
+        return raw
 
     async def async_set_digital_output(self, channel: int, *, on: bool) -> None:
         """Switch one digital output with a single-coil write.
@@ -173,11 +200,11 @@ class EletechsupDevice(Device):
         switched by somebody else between two polls. The channel count comes
         from the profile, so models with more channels need no new code.
         """
-        self._check_channel(channel)
+        self._check_output(channel)
         await self.layout.write_digital_output(channel, on=on)
 
     async def async_write_digital_outputs_mask(self, mask: int) -> None:
-        """Write the whole output mask in one register write.
+        """Write the whole output mask in one register write and verify it.
 
         This overwrites every channel at once, so an output switched by
         somebody else between the last poll and this call is silently
@@ -188,6 +215,10 @@ class EletechsupDevice(Device):
         if not 0 <= mask <= maximum:
             raise ValueOutOfRangeError("outputs mask", mask, 0, maximum)
         await self.layout.write_digital_outputs_mask(mask)
+        await self.async_update_state()
+        stored = self.digital_outputs_mask
+        if stored != mask:
+            raise ValueNotStoredError("outputs mask", mask, stored)
 
     async def async_set_relation(self, mode: RelationMode) -> None:
         """Set the relation between inputs and outputs and verify it."""
@@ -212,7 +243,7 @@ class EletechsupDevice(Device):
     async def async_write_bus_address(self, address: int) -> None:
         """Write the bus address and verify the device kept it."""
         self._check_value("bus address", address, MIN_ADDRESS, MAX_ADDRESS)
-        await self._write_settings("address", address)
+        await self._write_settings("address", address, label="bus_address")
 
     async def async_write_link_settings(
         self,
@@ -223,31 +254,35 @@ class EletechsupDevice(Device):
         """Write baud rate and parity, then verify both.
 
         The device keeps answering with the old parameters until it is power
-        cycled, so the read-back right after the write is the only check.
+        cycled, so the read-back right after the write is the only check. Both
+        values are compared as register codes: that is what the device stores,
+        and the codes differ between families.
         """
-        if self.settings is None:
-            message = f"{self._profile.model} has no settings block"
-            raise NotImplementedError(message)
+        settings = self._require_settings("link settings")
         if baudrate is None and parity is None:
             message = "nothing to write: pass baudrate, parity or both"
             raise ValueError(message)
-        if baudrate is not None and baudrate not in BAUDRATE_CODES:
-            raise ValueOutOfRangeError("baudrate", baudrate, _BAUDRATE_MIN, _BAUDRATE_MAX)
-        if parity is not None and parity not in Parity._value2member_map_:
-            raise ValueOutOfRangeError("parity", int(parity), 0, 2)
+        baud_code = None
         if baudrate is not None:
-            await self.settings.write("baudrate_code", BAUDRATE_CODES[baudrate])
+            if baudrate not in BAUDRATE_CODES:
+                raise UnsupportedValueError("baudrate", baudrate, BAUDRATES.values())
+            baud_code = BAUDRATE_CODES[baudrate]
+        parity_code = None
         if parity is not None:
-            await self.settings.write("parity_code", self._code_for_parity(parity))
+            if parity not in Parity._value2member_map_:
+                raise ValueOutOfRangeError("parity", int(parity), 0, 2)
+            parity_code = self._code_for_parity(parity)
+        if baud_code is not None:
+            await settings.write("baudrate_code", baud_code)
+        if parity_code is not None:
+            await settings.write("parity_code", parity_code)
         await self.async_update_settings()
-        if baudrate is not None and self.baudrate != baudrate:
-            raise ValueNotStoredError(
-                "baudrate", baudrate, _as_int(getattr(self.settings, "baudrate_code", None)) or 0
-            )
-        if parity is not None and self.parity != parity:
-            raise ValueNotStoredError(
-                "parity", int(parity), _as_int(getattr(self.settings, "parity_code", None)) or 0
-            )
+        stored_baud = _as_int(getattr(settings, "baudrate_code", None))
+        if baud_code is not None and stored_baud != baud_code:
+            raise ValueNotStoredError("baudrate code", baud_code, stored_baud)
+        stored_parity = _as_int(getattr(settings, "parity_code", None))
+        if parity_code is not None and stored_parity != parity_code:
+            raise ValueNotStoredError("parity code", parity_code, stored_parity)
 
     async def async_factory_reset(self) -> None:
         """Reset the device to factory defaults.
@@ -258,21 +293,23 @@ class EletechsupDevice(Device):
         second and comes back at 9600 baud, parity none, address 1, factory
         defaults in every settings register.
         """
-        if self.settings is None:
-            message = f"{self._profile.model} has no settings block"
-            raise NotImplementedError(message)
-        await self.settings.write("factory_reset", FACTORY_RESET_VALUE)
+        settings = self._require_settings("factory reset")
+        await settings.write("factory_reset", FACTORY_RESET_VALUE)
 
-    async def _write_settings(self, field: str, value: int) -> None:
+    async def _write_settings(self, field: str, value: int, *, label: str | None = None) -> None:
         """Write a settings field, then read the block back and compare."""
-        if self.settings is None:
-            message = f"{self._profile.model} has no settings block"
-            raise NotImplementedError(message)
-        await self.settings.write(field, value)
+        settings = self._require_settings(field)
+        await settings.write(field, value)
         await self.async_update_settings()
-        stored = _as_int(getattr(self.settings, field, None))
+        stored = _as_int(getattr(settings, field, None))
         if stored != value:
-            raise ValueNotStoredError(field, value, stored if stored is not None else -1)
+            raise ValueNotStoredError(label or field, value, stored)
+
+    def _require_settings(self, operation: str) -> Component:
+        """Return the settings component, or refuse an operation the model lacks."""
+        if self.settings is None:
+            raise UnsupportedOperationError(self._profile.model, operation)
+        return self.settings
 
     @property
     def _parity_names(self) -> dict[int, str]:
@@ -298,14 +335,24 @@ class EletechsupDevice(Device):
         self._check_value(field, units, 0, MAX_RETURN_TIME_MS)
         return units
 
-    def _check_channel(self, channel: int) -> None:
+    def _check_output(self, channel: int) -> None:
         if not 0 <= channel < self._profile.digital_outputs:
             raise ChannelOutOfRangeError(channel, self._profile.digital_outputs)
+
+    def _check_input(self, channel: int) -> None:
+        if not 0 <= channel < self._profile.digital_inputs:
+            raise ChannelOutOfRangeError(channel, self._profile.digital_inputs)
 
     @staticmethod
     def _check_value(field: str, value: int, minimum: int, maximum: int) -> None:
         if not minimum <= value <= maximum:
             raise ValueOutOfRangeError(field, value, minimum, maximum)
+
+
+def _raise_failed(report: UpdateReport) -> None:
+    """Re-raise the first sub-system failure of a poll unchanged."""
+    if report.failed:
+        raise next(iter(report.failed.values()))
 
 
 def _field(component: object, name: str) -> object:

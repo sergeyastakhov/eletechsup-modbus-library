@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+Fixes found by the verification pass over 0.1.0.
+
+- A diagnostics dump reads registers directly: it no longer replaces the values shown by the
+  entities and no longer notifies listeners.
+- The whole-mask write is verified by reading the state back; a device that keeps another mask raises
+  `ValueNotStoredError`.
+- Input and output channel bounds are checked against their own counts, so models with unequal
+  counts are served correctly.
+- `ValueNotStoredError` for the bus address reports the field as `bus_address`; link settings report
+  register codes, and `stored` may be `None` when nothing could be read.
+- A baud rate outside the protocol raises `UnsupportedValueError` listing the supported rates instead
+  of a range error.
+- Settings operations on a model without the settings block raise `UnsupportedOperationError` from
+  the library hierarchy.
+- The hardware variant is passed to the layout, which is what decides what addresses mean in that
+  variant.
+- `Layout` is documented as a public extension point: custom layouts and profiles are supported, and
+  a profile whose layout is not a `Layout` subclass is rejected.
+
 ## 0.1.0
 
 First release. The library covers the 10IOAXX family and is built so that other families are added as

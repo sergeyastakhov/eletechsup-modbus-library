@@ -1,0 +1,300 @@
+"""Contract details found by the verification pass: bounds, errors, dumps, variants."""
+
+from __future__ import annotations
+
+import pytest
+from modbus_connection import ModbusExceptionError, ModbusTimeoutError
+
+from eletechsup_modbus_library import (
+    ChannelOutOfRangeError,
+    DeviceProfile,
+    EletechsupDevice,
+    Layout,
+    MaskRegistersLayout,
+    Parity,
+    RelationMode,
+    UnknownFamilyError,
+    UnknownLayoutError,
+    UnknownVariantError,
+    UnsupportedOperationError,
+    UnsupportedValueError,
+    ValueNotStoredError,
+    ValueOutOfRangeError,
+    build_registry,
+    profile_for_model,
+    profile_for_product_id,
+    profiles_for_family,
+    require_profile,
+)
+
+PROFILE = require_profile("10IOA04")
+
+
+def _profile(**overrides: object) -> DeviceProfile:
+    """Build a synthetic mask profile."""
+    base: dict[str, object] = {
+        "family": "synthetic",
+        "model": "SYNTH01",
+        "name": "SYNTH01",
+        "layout": MaskRegistersLayout,
+        "digital_inputs": 2,
+        "digital_outputs": 4,
+        "product_ids": (1,),
+    }
+    return DeviceProfile(**{**base, **overrides})  # type: ignore[arg-type]
+
+
+class _CustomLayout(Layout):
+    """A layout a library user could write; it reads nothing."""
+
+    def __init__(self, unit, profile, variant=None) -> None:
+        super().__init__(unit, profile, variant)
+        self.built = True
+
+    def state_component(self):
+        """No state."""
+        return
+
+    def settings_component(self):
+        """No settings."""
+        return
+
+    async def write_digital_output(self, channel: int, *, on: bool) -> None:
+        """Nothing to write."""
+        raise NotImplementedError
+
+    async def write_digital_outputs_mask(self, mask: int) -> None:
+        """Nothing to write."""
+        raise NotImplementedError
+
+
+@pytest.fixture
+def device(mock_modbus_unit) -> EletechsupDevice:
+    """Return a controller bound to the mocked unit."""
+    return EletechsupDevice(mock_modbus_unit, PROFILE)
+
+
+async def test_relation_out_of_range_sends_no_frames(
+    device: EletechsupDevice, mock_modbus_unit
+) -> None:
+    """A mode outside the documented set fails before the bus."""
+    with pytest.raises(ValueOutOfRangeError):
+        await device.async_set_relation(9)  # type: ignore[arg-type]
+    assert mock_modbus_unit.read_events == []
+
+
+async def test_relation_boundary_is_accepted(mock_modbus_unit) -> None:
+    """The last documented mode is writable on a twelve-channel model."""
+    device = EletechsupDevice(mock_modbus_unit, require_profile("10IOA12"))
+    await device.async_set_relation(RelationMode.OUTPUT_FOLLOWS_INPUT)
+    assert mock_modbus_unit.holding[0x00FA] == 5
+
+
+async def test_modbus_exception_passes_through(mock_modbus_unit, device: EletechsupDevice) -> None:
+    """A device-level exception stays a transport error, not a library one."""
+    mock_modbus_unit.fail_read(0x0090, ModbusExceptionError.from_code(2, "illegal address"))
+    with pytest.raises(ModbusExceptionError):
+        await device.async_update_state()
+
+
+async def test_error_attributes_describe_the_problem(device: EletechsupDevice) -> None:
+    """Errors carry the values a caller needs to build a message."""
+    with pytest.raises(ChannelOutOfRangeError) as channel:
+        device.digital_output(4)
+    assert (channel.value.channel, channel.value.limit) == (4, 4)
+
+    with pytest.raises(ValueOutOfRangeError) as value:
+        await device.async_set_auto_report(256)
+    assert (value.value.field, value.value.value) == ("auto report", 256)
+    assert (value.value.minimum, value.value.maximum) == (0, 255)
+
+
+def test_knowledge_errors_carry_their_key() -> None:
+    """Registry errors name the family, the model and the layout."""
+    with pytest.raises(UnknownFamilyError) as family:
+        profiles_for_family("no-such-family")
+    assert family.value.family == "no-such-family"
+
+    with pytest.raises(UnknownLayoutError) as layout:
+        _profile(layout=str)
+    assert layout.value.layout is str
+
+
+async def test_state_is_read_from_holding_registers(
+    mock_modbus_unit, device: EletechsupDevice
+) -> None:
+    """Masks come from holding registers, not from coils or discrete inputs."""
+    await device.async_update_state()
+    assert [event.register_type for event in mock_modbus_unit.read_events] == [
+        "holding",
+        "holding",
+    ]
+
+
+async def test_output_write_keeps_neighbours(mock_modbus_unit, device: EletechsupDevice) -> None:
+    """Switching one relay does not touch the others."""
+    mock_modbus_unit.coil[0] = True
+    mock_modbus_unit.coil[1] = False
+    mock_modbus_unit.coil[2] = True
+
+    await device.async_set_digital_output(1, on=True)
+
+    assert mock_modbus_unit.coil[0] is True
+    assert mock_modbus_unit.coil[1] is True
+    assert mock_modbus_unit.coil[2] is True
+
+
+async def test_mask_write_is_confirmed_by_reading(
+    mock_modbus_unit, device: EletechsupDevice
+) -> None:
+    """The mask write is followed by a state read."""
+    await device.async_write_digital_outputs_mask(0b0101)
+
+    assert mock_modbus_unit.holding[0x0080] == 0b0101
+    assert [event.address for event in mock_modbus_unit.read_events] == [0x0080, 0x0090]
+
+
+async def test_mask_write_reports_ignored_write(mock_modbus_unit, device: EletechsupDevice) -> None:
+    """A device that keeps the old mask is reported."""
+
+    def keep_old(event) -> None:
+        mock_modbus_unit.holding[0x0080] = 0
+
+    mock_modbus_unit.on_write(keep_old)
+    with pytest.raises(ValueNotStoredError) as error:
+        await device.async_write_digital_outputs_mask(0b0101)
+    assert error.value.field == "outputs mask"
+    assert error.value.stored == 0
+
+
+async def test_dump_does_not_replace_cached_values(
+    mock_modbus_unit, device: EletechsupDevice
+) -> None:
+    """A diagnostics dump reads registers without touching the shown values."""
+    mock_modbus_unit.holding[0x0080] = 5
+    await device.async_update_state()
+
+    mock_modbus_unit.holding[0x0080] = 7
+    raw = await device.async_read_raw()
+
+    assert raw["holding"][0x0080] == 7
+    assert device.digital_outputs_mask == 5
+
+
+async def test_dump_propagates_transport_errors(mock_modbus_unit, device: EletechsupDevice) -> None:
+    """A silent device fails the dump instead of returning partial data."""
+    mock_modbus_unit.fail_read(0x0080, ModbusTimeoutError("timeout"))
+    with pytest.raises(ModbusTimeoutError):
+        await device.async_read_raw()
+
+
+async def test_link_settings_write_only_baudrate(
+    mock_modbus_unit, device: EletechsupDevice
+) -> None:
+    """Passing one value writes one register and leaves parity alone."""
+    writes = []
+    mock_modbus_unit.on_write(writes.append)
+
+    await device.async_write_link_settings(baudrate=19200)
+
+    assert [(event.address, event.values) for event in writes] == [(0x00FE, [4])]
+    assert mock_modbus_unit.holding.get(0x00FF, 0) == 0
+
+
+async def test_unsupported_baudrate_lists_the_options(device: EletechsupDevice) -> None:
+    """A baud rate the protocol does not have reports the supported set."""
+    with pytest.raises(UnsupportedValueError) as error:
+        await device.async_write_link_settings(baudrate=12345)
+    assert 19200 in error.value.supported
+    assert "19200" in str(error.value)
+
+
+async def test_factory_reset_passes_transport_errors(
+    mock_modbus_unit, device: EletechsupDevice
+) -> None:
+    """A failed reset write is reported, not swallowed."""
+    mock_modbus_unit.fail_write(0x00FB, ModbusTimeoutError("timeout"))
+    with pytest.raises(ModbusTimeoutError):
+        await device.async_factory_reset()
+
+
+async def test_variant_reaches_the_layout(mock_modbus_unit) -> None:
+    """The layout receives the hardware variant, because the variant changes addresses."""
+    profile = _profile(variants=("m0_open", "m0_shorted"))
+    device = EletechsupDevice(mock_modbus_unit, profile, variant="m0_shorted")
+    assert device.layout.variant == "m0_shorted"
+
+
+async def test_missing_variant_fails_before_the_bus(mock_modbus_unit) -> None:
+    """A family with variants refuses to start without a choice."""
+    profile = _profile(variants=("m0_open",))
+    with pytest.raises(UnknownVariantError):
+        EletechsupDevice(mock_modbus_unit, profile)
+    assert mock_modbus_unit.read_events == []
+
+
+async def test_custom_layout_is_a_supported_extension(mock_modbus_unit) -> None:
+    """A layout written outside the library is accepted and used as is."""
+    device = EletechsupDevice(mock_modbus_unit, _profile(layout=_CustomLayout))
+
+    assert isinstance(device.layout, _CustomLayout)
+    assert device.layout.built is True
+    await device.async_update_state()
+    assert mock_modbus_unit.read_events == []
+
+
+def test_product_id_lookup_handles_the_second_collision() -> None:
+    """2516 is used by two families, so lookup stays inside the requested one."""
+    registry = build_registry(
+        [
+            DeviceProfile(
+                family="25io",
+                model="25IOB16",
+                name="25IOB16",
+                layout=MaskRegistersLayout,
+                digital_inputs=16,
+                digital_outputs=16,
+                product_ids=(2516,),
+            ),
+            DeviceProfile(
+                family="n4aia",
+                model="N4AIB16",
+                name="N4AIB16",
+                layout=MaskRegistersLayout,
+                digital_inputs=0,
+                digital_outputs=0,
+                product_ids=(2516,),
+            ),
+        ]
+    )
+    assert profile_for_product_id("25io", 2516, registry).model == "25IOB16"
+    assert profile_for_product_id("n4aia", 2516, registry).model == "N4AIB16"
+
+
+async def test_reordered_parity_map_handles_odd(mock_modbus_unit) -> None:
+    """With a reordered map the ODD parity uses the code the family declares."""
+    device = EletechsupDevice(mock_modbus_unit, _profile(parity_codes={"N": 2, "O": 1, "E": 0}))
+    await device.async_write_link_settings(parity=Parity.ODD)
+    assert mock_modbus_unit.holding[0x00FF] == 1
+    assert device.parity is Parity.ODD
+
+
+@pytest.mark.parametrize("model", ["10IOA01", "10IOA02", "10IOA04", "10IOA08", "10IOA12"])
+def test_link_properties_are_declared(model: str) -> None:
+    """The integration reads these two flags to build its bus dialog."""
+    profile = profile_for_model(model)
+    assert profile is not None
+    assert profile.address_writable is False
+    assert profile.bus_settings_need_power_cycle is True
+
+
+async def test_settings_absent_is_a_library_error(mock_modbus_unit) -> None:
+    """A model without the settings block refuses settings operations by type."""
+    device = EletechsupDevice(mock_modbus_unit, _profile(has_service_block=False))
+    for operation in (
+        device.async_set_relation(RelationMode.MOMENTARY),
+        device.async_write_link_settings(parity=Parity.EVEN),
+        device.async_factory_reset(),
+    ):
+        with pytest.raises(UnsupportedOperationError):
+            await operation

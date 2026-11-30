@@ -31,11 +31,11 @@ class UnknownModelError(EletechsupError):
 
 
 class UnknownLayoutError(EletechsupError):
-    """A profile declares a layout the library cannot read."""
+    """A profile declares a layout that is not a ``Layout`` subclass."""
 
     def __init__(self, layout: object) -> None:
-        """Name the unsupported layout."""
-        super().__init__(f"unsupported register layout {layout!r}")
+        """Name the rejected layout."""
+        super().__init__(f"layout {layout!r} is not a Layout subclass")
         self.layout = layout
 
 
@@ -47,6 +47,16 @@ class UnknownVariantError(EletechsupError):
         declared = ", ".join(sorted(variants)) or "none"
         super().__init__(f"unknown hardware variant {variant!r} (declared: {declared})")
         self.variant = variant
+
+
+class UnsupportedOperationError(EletechsupError):
+    """The model has no register or block this operation needs."""
+
+    def __init__(self, model: str, operation: str) -> None:
+        """Name the model and the operation it cannot do."""
+        super().__init__(f"{model} does not support {operation}")
+        self.model = model
+        self.operation = operation
 
 
 class ChannelOutOfRangeError(EletechsupError):
@@ -71,12 +81,29 @@ class ValueOutOfRangeError(EletechsupError):
         self.maximum = maximum
 
 
+class UnsupportedValueError(EletechsupError):
+    """A value is not one of the discrete values the device supports."""
+
+    def __init__(self, field: str, value: int, supported: Iterable[int]) -> None:
+        """Name the field, the rejected value and the supported values."""
+        options = ", ".join(str(item) for item in sorted(supported))
+        super().__init__(f"{field} value {value} is not supported; supported: {options}")
+        self.field = field
+        self.value = value
+        self.supported = tuple(sorted(supported))
+
+
 class ValueNotStoredError(EletechsupError):
     """The device acknowledged a write but kept another value."""
 
-    def __init__(self, field: str, requested: int, stored: int) -> None:
-        """Name the field, the requested value and what the device kept."""
-        super().__init__(f"{field} was not stored: requested {requested}, device keeps {stored}")
+    def __init__(self, field: str, requested: int, stored: int | None) -> None:
+        """Name the field, the requested value and what the device kept.
+
+        ``stored`` is ``None`` when the device keeps a value the library cannot
+        read back, which is still a failed verification.
+        """
+        kept = "no readable value" if stored is None else str(stored)
+        super().__init__(f"{field} was not stored: requested {requested}, device keeps {kept}")
         self.field = field
         self.requested = requested
         self.stored = stored

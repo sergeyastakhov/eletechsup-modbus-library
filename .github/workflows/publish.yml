@@ -6,7 +6,28 @@ on:
       - "v*"
 
 jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - run: pip install --upgrade pip
+      - run: pip install -e ".[test]"
+      - name: Check formatting
+        run: ruff format --check .
+      - name: Lint
+        run: ruff check .
+      - name: Type check
+        run: mypy src
+      - name: Check README links
+        run: python scripts/check_readme_links.py README.md
+      - name: Run tests
+        run: python -m pytest --cov=eletechsup_modbus_library --cov-report=term-missing
+
   build:
+    needs: quality
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -14,11 +35,16 @@ jobs:
         with:
           python-version: "3.14"
       - run: pip install --upgrade pip build
-      - name: Check the tag matches the package version
+      - name: Check the tag matches both versions
         run: |
-          version=$(python -c "import tomllib,pathlib; print(tomllib.loads(pathlib.Path('pyproject.toml').read_text())['project']['version'])")
+          version=$(python -c "import pathlib,tomllib; print(tomllib.loads(pathlib.Path('pyproject.toml').read_text())['project']['version'])")
+          module=$(PYTHONPATH=src python -c "import eletechsup_modbus_library as m; print(m.__version__)")
           if [ "v${version}" != "${GITHUB_REF_NAME}" ]; then
-            echo "tag ${GITHUB_REF_NAME} does not match version ${version}" >&2
+            echo "tag ${GITHUB_REF_NAME} does not match pyproject version ${version}" >&2
+            exit 1
+          fi
+          if [ "${version}" != "${module}" ]; then
+            echo "pyproject version ${version} does not match module __version__ ${module}" >&2
             exit 1
           fi
       - run: python scripts/check_readme_links.py README.md

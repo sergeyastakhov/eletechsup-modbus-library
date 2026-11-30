@@ -44,3 +44,33 @@ def test_import_does_not_load_home_assistant() -> None:
         text=True,
     )
     assert result.returncode == 0, result.stderr
+
+
+def test_readme_link_check_reports_the_number_of_links() -> None:
+    """The checker names what it checked, so a silent pass cannot hide a skipped README."""
+    result = subprocess.run(
+        [sys.executable, "scripts/check_readme_links.py", "README.md"],
+        cwd=ROOT,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "links and images checked, all absolute" in result.stdout
+    count = int(result.stdout.split(":")[1].split(" links")[0])
+    assert count >= 3
+
+
+def test_readme_link_check_rejects_a_relative_link(tmp_path: Path) -> None:
+    """A relative path is an error naming the offending target."""
+    readme = tmp_path / "README.md"
+    readme.write_text("# x\n\n[docs](docs/FAMILY.md)\n", encoding="utf-8")
+    result = subprocess.run(  # noqa: S603
+        [sys.executable, "scripts/check_readme_links.py", str(readme)],
+        cwd=ROOT,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 1
+    assert "docs/FAMILY.md" in result.stderr

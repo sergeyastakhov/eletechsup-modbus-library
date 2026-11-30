@@ -15,12 +15,17 @@ REFERENCE = re.compile(r"^\[[^\]]+\]:\s*(\S+)", re.MULTILINE)
 ABSOLUTE = ("https://", "http://", "mailto:", "#")
 
 
+def targets(readme: Path) -> list[str]:
+    """Return every link and image target in the README."""
+    text = readme.read_text(encoding="utf-8")
+    found = [target.strip().split(" ")[0] for target in LINK.findall(text)]
+    found += [target.strip() for target in REFERENCE.findall(text)]
+    return found
+
+
 def offenders(readme: Path) -> list[str]:
     """Return every link target that is not absolute."""
-    text = readme.read_text(encoding="utf-8")
-    targets = [target.strip().split(" ")[0] for target in LINK.findall(text)]
-    targets += [target.strip() for target in REFERENCE.findall(text)]
-    return [target for target in targets if not target.startswith(ABSOLUTE)]
+    return [target for target in targets(readme) if not target.startswith(ABSOLUTE)]
 
 
 def main(argv: list[str]) -> int:
@@ -29,12 +34,13 @@ def main(argv: list[str]) -> int:
     if not readme.is_file():
         print(f"README not found: {readme}", file=sys.stderr)
         return 2
-    found = offenders(readme)
+    checked = targets(readme)
+    found = [target for target in checked if not target.startswith(ABSOLUTE)]
     for target in found:
         print(f"relative link in {readme}: {target}", file=sys.stderr)
     if found:
         return 1
-    print(f"{readme}: all links are absolute")
+    print(f"{readme}: {len(checked)} links and images checked, all absolute")
     return 0
 
 

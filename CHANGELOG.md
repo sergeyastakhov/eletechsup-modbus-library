@@ -22,6 +22,11 @@ Fixes found by the verification pass over 0.1.0.
   a profile whose layout is not a `Layout` subclass is rejected.
 - The correction kind is declared once, on the profile: the per-channel field was a duplicate and is
   gone, and both kinds carry a description of what the device stores.
+- Publishing is gated on the same quality checks as CI, and the release tag must match both
+  `pyproject.toml` and `__version__`.
+- The CI matrix reads the dependency floor from `pyproject.toml` instead of repeating it, upgrades
+  the transport explicitly in the "latest" job, and prints the version it actually installed.
+- The README link check reports how many links it verified and has its own tests.
 
 ## 0.1.0
 

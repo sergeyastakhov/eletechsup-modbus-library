@@ -29,22 +29,31 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        modbus-connection: ["4.12.4", "latest"]
+        modbus-connection: ["floor", "latest"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.14"
       - run: pip install --upgrade pip
-      - name: Raise modbus-connection to the latest release
+      - name: Read the dependency floor from pyproject.toml
+        run: |
+          floor=$(python -c "import pathlib,tomllib; d=tomllib.loads(pathlib.Path('pyproject.toml').read_text()); print([r for r in d['project']['dependencies'] if r.startswith('modbus-connection')][0].split('>=')[1].split(',')[0])")
+          echo "MODBUS_CONNECTION_FLOOR=${floor}" >> "$GITHUB_ENV"
+          echo "dependency floor: ${floor}"
+      - name: Install the latest release
         if: matrix.modbus-connection == 'latest'
-        run: pip install -e ".[test]"
-      - name: Pin modbus-connection to the lower bound
-        if: matrix.modbus-connection != 'latest'
         run: |
           pip install -e ".[test]"
-          pip install "modbus-connection==${{ matrix.modbus-connection }}"
+          pip install --upgrade modbus-connection
+      - name: Install the dependency floor
+        if: matrix.modbus-connection == 'floor'
+        run: |
+          pip install -e ".[test]"
+          pip install "modbus-connection==${MODBUS_CONNECTION_FLOOR}"
       - name: Show test environment
-        run: python -m pytest --version
+        run: |
+          python -m pytest --version
+          python -c "import importlib.metadata as m; print('modbus-connection', m.version('modbus-connection'))"
       - name: Run tests
         run: python -m pytest --cov=eletechsup_modbus_library --cov-report=term-missing

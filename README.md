@@ -65,10 +65,14 @@ the same, so profiles use the base model name.
 
 ## Dependencies
 
-The lower bound is `modbus-connection>=4.12.4`. That is the version the `modbus` integration of
-Home Assistant 2026.10 requires in its own manifest, so the library never asks for a newer transport
-than the Home Assistant it is installed into already ships. CI runs the suite twice: against that
-lower bound and against the latest release.
+The lower bound is `modbus-connection>=4.12.4`, which is exactly what the `modbus` integration of
+Home Assistant 2026.10.4 pins (`modbus-connection[tmodbus]==4.12.4`). That is also the target Home
+Assistant: it is the newest release `pytest-homeassistant-custom-component` supports today, and
+raising the target would break the integration's test stack until the plugin catches up. Newer
+releases stay compatible — 2026.11.0 pins 4.12.7, 2026.11.3 pins 4.12.8, both inside the range —
+while 2026.10.0–2026.10.3 pin 4.12.3 and are not supported: installing there would force an upgrade
+of a dependency Home Assistant pins exactly. CI runs the suite twice: against the floor, read from
+`pyproject.toml`, and against the latest release.
 
 ## Protocol notes
 

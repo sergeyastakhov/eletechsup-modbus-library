@@ -112,9 +112,10 @@ class EletechsupDevice(Device):
 
         Verification of a settings write reads the whole block rather than the
         single register: the block is one request either way, and it leaves the
-        snapshot consistent with the device.
+        snapshot consistent with the device. A read the device refused is
+        raised, so a failed verification never turns into "not stored".
         """
-        await self.async_poll(("settings",))
+        _raise_failed(await self.async_poll(("settings",)))
 
     @property
     def digital_outputs_mask(self) -> int | None:
@@ -182,15 +183,23 @@ class EletechsupDevice(Device):
         components, so a dump taken for diagnostics does not replace the values
         the entities are showing and does not notify listeners.
         """
-        raw: Raw = {"holding": {}}
+        await self.async_ensure_setup()
+        raw: Raw = {}
         for name in names or ("state", "settings"):
             component = getattr(self, name)
             if component is None:
                 continue
+            space = component.register_space
+            reader = (
+                self.modbus_unit.read_input_registers
+                if space == "input"
+                else self.modbus_unit.read_holding_registers
+            )
+            values_by_address = raw.setdefault(space, {})
             for start, end in component.register_ranges:
-                values = await self.modbus_unit.read_holding_registers(start, end - start + 1)
+                values = await reader(start, end - start + 1)
                 for offset, value in enumerate(values):
-                    raw["holding"][start + offset] = value
+                    values_by_address[start + offset] = value
         return raw
 
     async def async_set_digital_output(self, channel: int, *, on: bool) -> None:

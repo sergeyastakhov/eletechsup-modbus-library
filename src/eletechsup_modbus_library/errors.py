@@ -99,8 +99,9 @@ class ValueNotStoredError(EletechsupError):
     def __init__(self, field: str, requested: int, stored: int | None) -> None:
         """Name the field, the requested value and what the device kept.
 
-        ``stored`` is ``None`` when the device keeps a value the library cannot
-        read back, which is still a failed verification.
+        ``stored`` is ``None`` when the device reports no value for the field at
+        all; a read that failed is a transport error and never reaches this
+        exception.
         """
         kept = "no readable value" if stored is None else str(stored)
         super().__init__(f"{field} was not stored: requested {requested}, device keeps {kept}")

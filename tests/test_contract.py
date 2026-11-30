@@ -78,9 +78,12 @@ async def test_relation_out_of_range_sends_no_frames(
     device: EletechsupDevice, mock_modbus_unit
 ) -> None:
     """A mode outside the documented set fails before the bus."""
+    writes = []
+    mock_modbus_unit.on_write(writes.append)
+
     with pytest.raises(ValueOutOfRangeError):
         await device.async_set_relation(9)  # type: ignore[arg-type]
-    assert mock_modbus_unit.read_events == []
+    assert writes == []
 
 
 async def test_relation_boundary_is_accepted(mock_modbus_unit) -> None:
@@ -88,6 +91,16 @@ async def test_relation_boundary_is_accepted(mock_modbus_unit) -> None:
     device = EletechsupDevice(mock_modbus_unit, require_profile("10IOA12"))
     await device.async_set_relation(RelationMode.OUTPUT_FOLLOWS_INPUT)
     assert mock_modbus_unit.holding[0x00FA] == 5
+
+
+async def test_settings_read_back_failure_stays_a_transport_error(
+    mock_modbus_unit, device: EletechsupDevice
+) -> None:
+    """A failed verification read is reported as a link problem, not as "not stored"."""
+    mock_modbus_unit.fail_read(0x00F7, ModbusExceptionError.from_code(2, "illegal address"))
+
+    with pytest.raises(ModbusExceptionError):
+        await device.async_set_relation(RelationMode.INTERLOCKING)
 
 
 async def test_modbus_exception_passes_through(mock_modbus_unit, device: EletechsupDevice) -> None:
@@ -222,6 +235,8 @@ async def test_variant_reaches_the_layout(mock_modbus_unit) -> None:
     """The layout receives the hardware variant, because the variant changes addresses."""
     profile = _profile(variants=("m0_open", "m0_shorted"))
     device = EletechsupDevice(mock_modbus_unit, profile, variant="m0_shorted")
+    assert device.profile is profile
+    assert device.variant == "m0_shorted"
     assert device.layout.variant == "m0_shorted"
 
 
@@ -324,3 +339,65 @@ async def test_settings_absent_is_a_library_error(mock_modbus_unit) -> None:
     ):
         with pytest.raises(UnsupportedOperationError):
             await operation
+
+
+async def test_inputs_use_their_own_bound(mock_modbus_unit) -> None:
+    """A model with more outputs than inputs rejects the input by the input count."""
+    device = EletechsupDevice(mock_modbus_unit, _profile(digital_inputs=2, digital_outputs=4))
+
+    assert device.digital_input(1) is None
+    with pytest.raises(ChannelOutOfRangeError) as error:
+        device.digital_input(2)
+    assert (error.value.channel, error.value.limit) == (2, 2)
+
+    assert device.digital_output(3) is None
+
+
+async def test_settings_writes_use_fc06(mock_modbus_unit, device: EletechsupDevice) -> None:
+    """A settings write is a single-register write, not a mask or coil write."""
+    writes = []
+    mock_modbus_unit.on_write(writes.append)
+
+    await device.async_set_auto_report(10)
+
+    assert writes
+    assert writes[0].function_code == 0x06
+    assert writes[0].register_type == "holding"
+
+
+async def test_dump_does_not_notify_listeners(mock_modbus_unit, device: EletechsupDevice) -> None:
+    """A diagnostics dump must not wake the listeners that drive the entities."""
+    calls = []
+    device.state.add_update_listener(lambda: calls.append(True))
+
+    await device.async_read_raw()
+
+    assert calls == []
+
+
+@pytest.mark.parametrize(
+    ("method", "value", "address"),
+    [
+        ("async_set_auto_report", 0, 0x00F8),
+        ("async_set_auto_report", 255, 0x00F8),
+        ("async_set_return_time", 0, 0x00FC),
+        ("async_set_return_time", 255, 0x00FC),
+        ("async_write_bus_address", 1, 0x00FD),
+        ("async_write_bus_address", 63, 0x00FD),
+    ],
+)
+async def test_range_boundaries_are_accepted(
+    mock_modbus_unit, device: EletechsupDevice, method: str, value: int, address: int
+) -> None:
+    """Both ends of every documented range are writable."""
+    await getattr(device, method)(value)
+    assert mock_modbus_unit.holding[address] == value
+
+
+@pytest.mark.parametrize(("mask", "written"), [(0, 0x0000), (15, 0x000F)])
+async def test_mask_boundaries_are_accepted(
+    mock_modbus_unit, device: EletechsupDevice, mask: int, written: int
+) -> None:
+    """The empty mask and the full mask are both valid."""
+    await device.async_write_digital_outputs_mask(mask)
+    assert mock_modbus_unit.holding[0x0080] == written

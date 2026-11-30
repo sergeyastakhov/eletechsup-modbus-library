@@ -45,3 +45,10 @@ def test_not_stored_error_keeps_both_values() -> None:
     """Both the requested and the stored value are available."""
     error = ValueNotStoredError("baudrate", 19200, 9600)
     assert (error.field, error.requested, error.stored) == ("baudrate", 19200, 9600)
+
+
+def test_not_stored_error_handles_a_missing_stored_value() -> None:
+    """A device that reports no value still produces a readable not-stored error."""
+    error = ValueNotStoredError("baudrate code", 4, None)
+    assert error.stored is None
+    assert "no readable value" in str(error)

@@ -27,6 +27,10 @@ Fixes found by the verification pass over 0.1.0.
 - The CI matrix reads the dependency floor from `pyproject.toml` instead of repeating it, upgrades
   the transport explicitly in the "latest" job, and prints the version it actually installed.
 - The README link check reports how many links it verified and has its own tests.
+- A settings poll now raises a refused read instead of dropping it, so a failed verification is a
+  transport error and never turns into "value not stored".
+- A diagnostics dump respects the register space a component declares, so input registers will be
+  read from the input space when an analog family arrives.
 
 ## 0.1.0
 

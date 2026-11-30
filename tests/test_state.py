@@ -7,13 +7,27 @@ from modbus_connection import ModbusTimeoutError
 
 from eletechsup_modbus_library import (
     ChannelOutOfRangeError,
+    DeviceProfile,
     EletechsupDevice,
+    MaskRegistersLayout,
     Parity,
     RelationMode,
     require_profile,
 )
 
 PROFILE = require_profile("10IOA04")
+
+# A family whose serial interface stops at 19200, as N43VD04 documents.
+NARROW = DeviceProfile(
+    family="test",
+    model="TEST04",
+    name="TEST04",
+    layout=MaskRegistersLayout,
+    digital_inputs=4,
+    digital_outputs=4,
+    product_ids=(1004,),
+    baudrates=(1200, 2400, 4800, 9600, 19200),
+)
 
 
 @pytest.fixture
@@ -100,6 +114,16 @@ async def test_unknown_codes_are_not_errors(mock_modbus_unit, device: Eletechsup
     assert device.relation is None
     assert device.baudrate is None
     assert device.parity is None
+
+
+async def test_a_rate_the_family_lacks_reads_as_unknown(mock_modbus_unit) -> None:
+    """A code outside the family's set is not decoded into a rate it never claimed."""
+    mock_modbus_unit.holding[0x00FE] = 5  # 38400, which NARROW does not support
+    device = EletechsupDevice(mock_modbus_unit, NARROW)
+
+    await device.async_update_settings()
+
+    assert device.baudrate is None
 
 
 async def test_state_is_independent_of_relation(mock_modbus_unit, device: EletechsupDevice) -> None:

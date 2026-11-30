@@ -61,6 +61,22 @@ def profiles_for_family(
     return found
 
 
+def baudrates_for_family(
+    family: str, registry: Mapping[str, DeviceProfile] = PROFILES
+) -> tuple[int, ...]:
+    """Return the baud rates every model of one family supports, ascending.
+
+    Callers that need the link settings before a model is known (the config flow
+    does) cannot ask a profile, so the family answer is the common subset: a rate
+    offered here works with any model of the family.
+    """
+    profiles = profiles_for_family(family, registry)
+    common = set(profiles[0].baudrates)
+    for profile in profiles[1:]:
+        common &= set(profile.baudrates)
+    return tuple(sorted(common))
+
+
 def profile_for_model(
     model: str, registry: Mapping[str, DeviceProfile] = PROFILES
 ) -> DeviceProfile | None:
@@ -102,6 +118,7 @@ def require_profile(model: str, registry: Mapping[str, DeviceProfile] = PROFILES
 
 __all__ = [
     "PROFILES",
+    "baudrates_for_family",
     "build_registry",
     "families",
     "profile_for_model",

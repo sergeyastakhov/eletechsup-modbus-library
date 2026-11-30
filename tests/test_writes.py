@@ -20,6 +20,18 @@ from eletechsup_modbus_library import (
 
 PROFILE = require_profile("10IOA04")
 
+# A family whose serial interface stops at 19200, as N43VD04 documents.
+NARROW = DeviceProfile(
+    family="test",
+    model="TEST04",
+    name="TEST04",
+    layout=MaskRegistersLayout,
+    digital_inputs=4,
+    digital_outputs=4,
+    product_ids=(1004,),
+    baudrates=(1200, 2400, 4800, 9600, 19200),
+)
+
 
 @pytest.fixture
 def device(mock_modbus_unit) -> EletechsupDevice:
@@ -163,6 +175,17 @@ async def test_link_settings_reject_unknown_baudrate(
     """A baud rate the protocol does not have is rejected."""
     with pytest.raises(UnsupportedValueError):
         await device.async_write_link_settings(baudrate=12345)
+    assert writes == []
+
+
+async def test_link_settings_reject_a_rate_the_family_lacks(mock_modbus_unit, writes: list) -> None:
+    """The profile decides which rates are written, not the global code table."""
+    device = EletechsupDevice(mock_modbus_unit, NARROW)
+
+    with pytest.raises(UnsupportedValueError) as error:
+        await device.async_write_link_settings(baudrate=38400)
+
+    assert error.value.supported == NARROW.baudrates
     assert writes == []
 
 

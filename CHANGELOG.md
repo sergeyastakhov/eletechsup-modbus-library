@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.0 - 2026-12-01
+
+The family now says which baud rates it supports, so a caller can offer a choice instead of guessing.
+
+- `DeviceProfile.baudrates` declares the rates a model supports: every standard code by default, and a
+  profile with an empty set or a rate outside the code table is rejected.
+- `baudrates_for_family()` returns the rates every model of a family supports, for callers that build a
+  form before the model is known.
+- Writing a rate outside the profile raises `UnsupportedValueError` with the family's set, before any
+  frame is sent; a register code outside the set reads as `None` instead of a rate from the global table.
+- No dependency changes: the `modbus-connection` floor stays 4.12.3.
+
 ## 0.2.0 - 2026-11-30
 
 Fixes found by the verification passes over 0.1.0, and the change narrowed to what the library

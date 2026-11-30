@@ -7,6 +7,7 @@ from types import MappingProxyType
 import pytest
 
 from eletechsup_modbus_library import (
+    BAUDRATES,
     PROFILES,
     CorrectionKind,
     DeviceProfile,
@@ -14,6 +15,7 @@ from eletechsup_modbus_library import (
     UnknownLayoutError,
     UnknownModelError,
     UnknownVariantError,
+    baudrates_for_family,
     build_registry,
     families,
     profile_for_model,
@@ -310,3 +312,71 @@ def test_mask_layout_skips_the_settings_block(mock_modbus_unit) -> None:
     )
     layout = MaskRegistersLayout(mock_modbus_unit, profile)
     assert layout.settings_component() is None
+
+
+def test_a_profile_supports_every_standard_rate_by_default() -> None:
+    """A profile that says nothing accepts the whole code table."""
+    assert require_profile("10IOA04").baudrates == tuple(BAUDRATES.values())
+
+
+def test_the_family_set_is_the_common_set_of_its_models() -> None:
+    """All models of 10IOAXX share the standard table, so that is the family set."""
+    assert baudrates_for_family("10ioaxx") == tuple(sorted(BAUDRATES.values()))
+
+
+def test_a_narrower_model_narrows_the_family_set() -> None:
+    """A caller that has no model yet gets only the rates every model supports."""
+    base = {
+        "family": "n43vd04",
+        "layout": _PendingLayout,
+        "digital_inputs": 0,
+        "digital_outputs": 0,
+    }
+    registry = build_registry(
+        [
+            DeviceProfile(
+                **base,
+                model="N43VD04",
+                name="N43VD04",
+                product_ids=(4304,),
+                baudrates=(1200, 2400, 4800, 9600, 19200),
+            ),
+            DeviceProfile(
+                **base,
+                model="N43VD08",
+                name="N43VD08",
+                product_ids=(4308,),
+                baudrates=(1200, 9600, 19200),
+            ),
+        ]
+    )
+
+    assert baudrates_for_family("n43vd04", registry) == (1200, 9600, 19200)
+
+
+def test_baudrates_for_unknown_family_raises() -> None:
+    """Asking for a family the registry does not know is an error, not an empty set."""
+    with pytest.raises(UnknownFamilyError):
+        baudrates_for_family("nope")
+
+
+@pytest.mark.parametrize(
+    "baudrates",
+    [
+        pytest.param((), id="empty"),
+        pytest.param((9600, 9601), id="not-in-the-code-table"),
+    ],
+)
+def test_a_profile_with_an_impossible_rate_set_is_rejected(baudrates: tuple[int, ...]) -> None:
+    """A rate the protocol does not have would be offered to the user and then fail."""
+    with pytest.raises(ValueError, match="baud rate"):
+        DeviceProfile(
+            family="test",
+            model="TEST01",
+            name="TEST01",
+            layout=_PendingLayout,
+            digital_inputs=0,
+            digital_outputs=0,
+            product_ids=(1,),
+            baudrates=baudrates,
+        )

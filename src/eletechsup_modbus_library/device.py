@@ -43,7 +43,6 @@ _PARITY_BY_NAME: Final[dict[str, Parity]] = {
 _PARITY_NAME_BY_VALUE: Final[dict[Parity, str]] = {
     parity: name for name, parity in _PARITY_BY_NAME.items()
 }
-_BAUDRATE_CODES: Final[tuple[int, ...]] = tuple(sorted(BAUDRATES))
 
 
 @dataclass(frozen=True, slots=True)
@@ -149,9 +148,10 @@ class EletechsupDevice(Device):
 
     @property
     def baudrate(self) -> int | None:
-        """The configured baud rate in bit/s, or ``None`` for an unknown code."""
+        """The configured baud rate in bit/s, or ``None`` when the family does not declare it."""
         code = _as_int(_field(self.settings, "baudrate_code"))
-        return None if code is None else BAUDRATES.get(code)
+        rate = None if code is None else BAUDRATES.get(code)
+        return rate if rate in self._profile.baudrates else None
 
     @property
     def parity(self) -> Parity | None:
@@ -273,8 +273,8 @@ class EletechsupDevice(Device):
             raise ValueError(message)
         baud_code = None
         if baudrate is not None:
-            if baudrate not in BAUDRATE_CODES:
-                raise UnsupportedValueError("baudrate", baudrate, BAUDRATES.values())
+            if baudrate not in self._profile.baudrates:
+                raise UnsupportedValueError("baudrate", baudrate, self._profile.baudrates)
             baud_code = BAUDRATE_CODES[baudrate]
         parity_code = None
         if parity is not None:

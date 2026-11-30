@@ -48,6 +48,7 @@ from .layouts import Layout, MaskRegistersLayout
 from .profiles import AnalogChannel, DeviceProfile
 from .registry import (
     PROFILES,
+    baudrates_for_family,
     build_registry,
     families,
     profile_for_model,
@@ -57,7 +58,7 @@ from .registry import (
     require_profile,
 )
 
-__version__: Final = "0.2.0"
+__version__: Final = "0.3.0"
 
 __all__ = [
     "BAUDRATES",
@@ -103,6 +104,7 @@ __all__ = [
     "ValueNotStoredError",
     "ValueOutOfRangeError",
     "__version__",
+    "baudrates_for_family",
     "build_registry",
     "families",
     "profile_for_model",

@@ -7,6 +7,7 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING
 
 from .const import (
+    BAUDRATES,
     DEFAULT_PARITY_CODES,
     SIGN_BIT,
     WORD_MODULUS,
@@ -52,6 +53,9 @@ class DeviceProfile:
     digital_outputs: int
     product_ids: tuple[int, ...] = ()
     variants: tuple[str, ...] = ()
+    #: Baud rates the model supports, from the family table. Writes outside the set
+    #: are refused before a frame is sent, and a code outside it reads as unknown.
+    baudrates: tuple[int, ...] = tuple(BAUDRATES.values())
     parity_codes: Mapping[str, int] = field(
         default_factory=lambda: MappingProxyType(dict(DEFAULT_PARITY_CODES))
     )
@@ -77,6 +81,13 @@ class DeviceProfile:
             raise ValueError(message)
         if not self.product_ids:
             message = f"{self.model}: at least one product ID is required"
+            raise ValueError(message)
+        if not self.baudrates:
+            message = f"{self.model}: at least one baud rate is required"
+            raise ValueError(message)
+        unknown = sorted(set(self.baudrates) - set(BAUDRATES.values()))
+        if unknown:
+            message = f"{self.model}: baud rates outside the code table: {unknown}"
             raise ValueError(message)
 
 

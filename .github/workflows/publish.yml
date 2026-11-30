@@ -36,17 +36,7 @@ jobs:
           python-version: "3.14"
       - run: pip install --upgrade pip build
       - name: Check the tag matches both versions
-        run: |
-          version=$(python -c "import pathlib,tomllib; print(tomllib.loads(pathlib.Path('pyproject.toml').read_text())['project']['version'])")
-          module=$(PYTHONPATH=src python -c "import eletechsup_modbus_library as m; print(m.__version__)")
-          if [ "v${version}" != "${GITHUB_REF_NAME}" ]; then
-            echo "tag ${GITHUB_REF_NAME} does not match pyproject version ${version}" >&2
-            exit 1
-          fi
-          if [ "${version}" != "${module}" ]; then
-            echo "pyproject version ${version} does not match module __version__ ${module}" >&2
-            exit 1
-          fi
+        run: python scripts/read_version.py --tag "${GITHUB_REF_NAME}"
       - run: python scripts/check_readme_links.py README.md
       - run: python -m build
       - uses: actions/upload-artifact@v4

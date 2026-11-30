@@ -21,6 +21,8 @@ jobs:
         run: ruff check .
       - name: Type check
         run: mypy src
+      - name: Check the manifest and the module agree
+        run: python scripts/read_version.py
       - name: Check README links
         run: python scripts/check_readme_links.py README.md
 

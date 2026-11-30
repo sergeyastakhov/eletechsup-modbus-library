@@ -34,6 +34,8 @@ bring those families.
   transport error and never turns into "value not stored".
 - A diagnostics dump respects the register space a component declares, so input registers will be
   read from the input space when an analog family arrives.
+- The release workflow reads both versions from the sources instead of importing the package, so the
+  build job does not need the runtime dependency installed.
 
 ## 0.1.0
 

@@ -5,9 +5,8 @@ from __future__ import annotations
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Final
 
-from .const import FAMILY_10IOAXX
 from .errors import UnknownFamilyError, UnknownModelError
-from .layouts import MaskRegistersLayout
+from .families import FAMILY_10IOAXX, DeviceFamily
 from .profiles import DeviceProfile
 
 if TYPE_CHECKING:
@@ -17,14 +16,20 @@ if TYPE_CHECKING:
 def build_registry(profiles: Iterable[DeviceProfile]) -> Mapping[str, DeviceProfile]:
     """Validate profiles and return an immutable model-to-profile registry.
 
-    A registry never accepts two profiles for one model name, and every profile
-    is validated when it is created, so an unknown layout or a broken channel
-    count cannot reach the device object.
+    A registry never accepts two profiles for one model name, and every profile is
+    validated when it is created, so an unknown layout or a broken channel count
+    cannot reach the device object. One family key also has exactly one
+    description: otherwise the family lookup would answer with either of them.
     """
     registry: dict[str, DeviceProfile] = {}
+    descriptions: dict[str, DeviceFamily] = {}
     for profile in profiles:
         if profile.model in registry:
             message = f"duplicate profile for model {profile.model!r}"
+            raise ValueError(message)
+        known = descriptions.setdefault(profile.family.key, profile.family)
+        if known is not profile.family:
+            message = f"two descriptions for family {profile.family.key!r}"
             raise ValueError(message)
         registry[profile.model] = profile
     return MappingProxyType(registry)
@@ -35,7 +40,6 @@ _BUILTIN_PROFILES: Final[tuple[DeviceProfile, ...]] = tuple(
         family=FAMILY_10IOAXX,
         model=f"10IOA{channels:02d}",
         name=f"10IOA{channels:02d} {channels}-in / {channels}-out RS485 IO controller",
-        layout=MaskRegistersLayout,
         digital_inputs=channels,
         digital_outputs=channels,
         product_ids=(1000 + channels,),
@@ -47,34 +51,30 @@ PROFILES: Final[Mapping[str, DeviceProfile]] = build_registry(_BUILTIN_PROFILES)
 
 
 def families(registry: Mapping[str, DeviceProfile] = PROFILES) -> tuple[str, ...]:
-    """Return the registered families, sorted."""
-    return tuple(sorted({profile.family for profile in registry.values()}))
+    """Return the registered family keys, sorted."""
+    return tuple(sorted({profile.family.key for profile in registry.values()}))
+
+
+def family_for(key: str, registry: Mapping[str, DeviceProfile] = PROFILES) -> DeviceFamily:
+    """Return the description of one family, or raise ``UnknownFamilyError``.
+
+    The lookup does not need a model: a caller builds a form from the family
+    before it has read the device.
+    """
+    for profile in registry.values():
+        if profile.family.key == key:
+            return profile.family
+    raise UnknownFamilyError(key)
 
 
 def profiles_for_family(
     family: str, registry: Mapping[str, DeviceProfile] = PROFILES
 ) -> tuple[DeviceProfile, ...]:
     """Return every profile of one family, in registration order."""
-    found = tuple(profile for profile in registry.values() if profile.family == family)
+    found = tuple(profile for profile in registry.values() if profile.family.key == family)
     if not found:
         raise UnknownFamilyError(family)
     return found
-
-
-def baudrates_for_family(
-    family: str, registry: Mapping[str, DeviceProfile] = PROFILES
-) -> tuple[int, ...]:
-    """Return the baud rates every model of one family supports, ascending.
-
-    Callers that need the link settings before a model is known (the config flow
-    does) cannot ask a profile, so the family answer is the common subset: a rate
-    offered here works with any model of the family.
-    """
-    profiles = profiles_for_family(family, registry)
-    common = set(profiles[0].baudrates)
-    for profile in profiles[1:]:
-        common &= set(profile.baudrates)
-    return tuple(sorted(common))
 
 
 def profile_for_model(
@@ -89,7 +89,7 @@ def profile_for_model_in_family(
 ) -> DeviceProfile | None:
     """Return the profile when both family and model match."""
     profile = registry.get(model)
-    if profile is None or profile.family != family:
+    if profile is None or profile.family.key != family:
         return None
     return profile
 
@@ -103,7 +103,7 @@ def profile_for_product_id(
     used by two different families.
     """
     for profile in registry.values():
-        if profile.family == family and value in profile.product_ids:
+        if profile.family.key == family and value in profile.product_ids:
             return profile
     return None
 
@@ -118,9 +118,9 @@ def require_profile(model: str, registry: Mapping[str, DeviceProfile] = PROFILES
 
 __all__ = [
     "PROFILES",
-    "baudrates_for_family",
     "build_registry",
     "families",
+    "family_for",
     "profile_for_model",
     "profile_for_model_in_family",
     "profile_for_product_id",

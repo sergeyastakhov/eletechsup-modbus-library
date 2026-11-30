@@ -6,7 +6,7 @@ from enum import IntEnum, StrEnum
 from typing import Final
 
 MANUFACTURER: Final = "Eletechsup"
-FAMILY_10IOAXX: Final = "10ioaxx"
+FAMILY_10IOAXX_KEY: Final = "10ioaxx"
 
 HOLDING_OUTPUTS: Final = 0x0080
 HOLDING_INPUTS: Final = 0x0090
@@ -24,8 +24,8 @@ HOLDING_PARITY: Final = 0x00FF
 
 COIL_OUTPUT_START: Final = 0x0000
 
-MIN_ADDRESS: Final = 1
-MAX_ADDRESS: Final = 63
+#: The Modbus address field is one byte, so 247 is the highest valid address.
+MAX_MODBUS_ADDRESS: Final = 247
 MAX_AUTO_REPORT_SECONDS: Final = 255
 MAX_RETURN_TIME_MS: Final = 255
 FACTORY_RESET_VALUE: Final = 0

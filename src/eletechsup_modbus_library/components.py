@@ -19,10 +19,9 @@ from .const import (
     HOLDING_RETURN_TIME,
     HOLDING_SETTINGS_COUNT,
     HOLDING_SETTINGS_START,
-    MAX_ADDRESS,
     MAX_AUTO_REPORT_SECONDS,
+    MAX_MODBUS_ADDRESS,
     MAX_RETURN_TIME_MS,
-    MIN_ADDRESS,
 )
 
 WORD_MAX = 0xFFFF
@@ -52,7 +51,8 @@ def _return_time(value: Any) -> int:
 
 
 def _address(value: Any) -> int:
-    return _word(value, minimum=MIN_ADDRESS, maximum=MAX_ADDRESS)
+    """The address register holds one byte; a family narrows the valid range."""
+    return _word(value, minimum=1, maximum=MAX_MODBUS_ADDRESS)
 
 
 def _baudrate_code(value: Any) -> int:

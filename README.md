@@ -4,8 +4,11 @@ Async Modbus RTU protocol library for Eletechsup modules. It owns the register m
 decoding and the write rules; it does not own the transport and does not depend on Home Assistant.
 
 The first supported family is **10IOAXX** — industrial IO modules with N opto-isolated inputs and N
-relays on RS485. Profiles for the models are the only place that describes the hardware, so a new
-family is added by registering profiles and components rather than by editing existing ones.
+relays on RS485. A family is described once: the register-map layout, the link parameters, the
+correction kind and the service block live in a `DeviceFamily`, while each model's profile points at
+it and declares only what differs — channel counts, product IDs, analog channels and hardware
+variants. A caller that builds a form before reading a device asks `family_for("10ioaxx")` for the
+baud rates and the address range.
 
 ## Installation
 
@@ -35,11 +38,14 @@ await device.async_set_relation(RelationMode.INTERLOCKING_PAIR)
 
 await device.async_set_auto_report(0)  # 0 disables the unsolicited reports
 await device.async_set_return_time(20)  # answer delay, in the family's steps
-await device.async_write_bus_address(4)  # verified; raises on DIP-addressed models
 await device.async_write_link_settings(baudrate=19200, parity=Parity.EVEN)
 await device.async_write_digital_outputs_mask(0b1001)  # whole mask, verified by a read
 await device.async_read_raw()  # raw registers for diagnostics, cache untouched
 ```
+
+Writing the bus address is part of the same object, but only when the family allows it:
+`async_write_bus_address()` raises `UnsupportedOperationError` on 10IOAXX, where switches set the
+address, and `ValueOutOfRangeError` for an address outside the family's range.
 
 Reading is split on purpose: `async_update_state()` is two single-register reads of the output and
 input masks, `async_update_settings()` is one request for the settings block. A slow or unreachable
@@ -76,8 +82,9 @@ dependency Home Assistant pins exactly (2026.10.1–2026.10.4 pin 4.12.4, so the
 
 ## Protocol notes
 
-- Defaults: 9600 baud, 8 data bits, no parity, 1 stop bit. Address 1–63 is set by DIP switches on
-  these models, so the address register is read-only.
+- Defaults: 9600 baud, 8 data bits, no parity, 1 stop bit. The address range and its writability are
+  declared by the family: 10IOAXX uses 1–63 and switches, so `async_write_bus_address()` refuses before
+  a frame.
 - Outputs are read from the holding register `0x0080` and written as single coils; inputs are read
   from `0x0090`. A short input pulse can fall between two polls — the device does not latch it.
 - Changing baud rate or parity is stored immediately but takes effect only after a power cycle.

@@ -2,15 +2,25 @@
 
 ## 0.3.0 - 2026-12-01
 
-The family now says which baud rates it supports, so a caller can offer a choice instead of guessing.
+Families are described once, and a family decides which baud rates exist; a model's profile points at
+its family and declares only what differs.
 
-- `DeviceProfile.baudrates` declares the rates a model supports: every standard code by default, and a
-  profile with an empty set or a rate outside the code table is rejected.
-- `baudrates_for_family()` returns the rates every model of a family supports, for callers that build a
-  form before the model is known.
-- Writing a rate outside the profile raises `UnsupportedValueError` with the family's set, before any
-  frame is sent; a register code outside the set reads as `None` instead of a rate from the global table.
-- No dependency changes: the `modbus-connection` floor stays 4.12.3.
+- `DeviceFamily` describes a line: the register-map layout, parity codes, the return-time step, the baud
+  rates, the address range and its writability, the power-cycle behaviour, the service block and the
+  correction kind. Its values are validated when the family is created.
+- `DeviceProfile` references a family and keeps only model facts: name, product IDs, channel counts,
+  analog channels and hardware variants.
+- `families()`, `family_for(key)` and `profiles_for_family(key)` answer before a model is chosen, so a
+  form can offer the family's baud rates and address range; `build_registry()` rejects two descriptions
+  of one family key.
+- Writing a baud rate outside the family's set raises `UnsupportedValueError` listing that set, before
+  any frame; a register code outside the set reads as `None` instead of a rate from the global table.
+  A family whose address is set by switches refuses `async_write_bus_address()` with
+  `UnsupportedOperationError` before a frame.
+- Removed: `baudrates_for_family()`, `MIN_ADDRESS`, `MAX_ADDRESS`, and the family fields on
+  `DeviceProfile`. Use `family_for(key).baudrates`, `family.min_address`/`max_address` and
+  `profile.family.*`.
+- No dependency changes: the `modbus-connection` floor stays 4.12.4.
 
 ## 0.2.0 - 2026-11-30
 

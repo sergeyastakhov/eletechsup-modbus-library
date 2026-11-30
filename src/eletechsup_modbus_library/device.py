@@ -11,10 +11,8 @@ from .const import (
     BAUDRATE_CODES,
     BAUDRATES,
     FACTORY_RESET_VALUE,
-    MAX_ADDRESS,
     MAX_AUTO_REPORT_SECONDS,
     MAX_RETURN_TIME_MS,
-    MIN_ADDRESS,
     Parity,
     RelationMode,
 )
@@ -83,7 +81,7 @@ class EletechsupDevice(Device):
         super().__init__(unit)
         self._profile = profile
         self._variant = ensure_variant(profile, variant)
-        self.layout = profile.layout(unit, profile, self._variant)
+        self.layout = profile.family.layout(unit, profile, self._variant)
         self.state = self.layout.state_component()
         self.settings = self.layout.settings_component()
 
@@ -151,7 +149,7 @@ class EletechsupDevice(Device):
         """The configured baud rate in bit/s, or ``None`` when the family does not declare it."""
         code = _as_int(_field(self.settings, "baudrate_code"))
         rate = None if code is None else BAUDRATES.get(code)
-        return rate if rate in self._profile.baudrates else None
+        return rate if rate in self._profile.family.baudrates else None
 
     @property
     def parity(self) -> Parity | None:
@@ -170,7 +168,9 @@ class EletechsupDevice(Device):
             product_id=_as_int(_field(self.settings, "product_id")),
             auto_report_seconds=_as_int(_field(self.settings, "auto_report")),
             relation=self.relation,
-            return_time_ms=None if raw_time is None else raw_time * self._profile.bus_delay_step_ms,
+            return_time_ms=(
+                None if raw_time is None else raw_time * self._profile.family.bus_delay_step_ms
+            ),
             address=_as_int(_field(self.settings, "address")),
             baudrate=self.baudrate,
             parity=self.parity,
@@ -250,8 +250,19 @@ class EletechsupDevice(Device):
         await self._write_settings("return_time", units)
 
     async def async_write_bus_address(self, address: int) -> None:
-        """Write the bus address and verify the device kept it."""
-        self._check_value("bus address", address, MIN_ADDRESS, MAX_ADDRESS)
+        """Write the bus address and verify the device kept it.
+
+        A family whose address is set by switches does not accept the write at all,
+        so the call is refused before a frame instead of failing the read-back.
+        """
+        if not self._profile.family.address_writable:
+            raise UnsupportedOperationError(self._profile.model, "bus address write")
+        self._check_value(
+            "bus address",
+            address,
+            self._profile.family.min_address,
+            self._profile.family.max_address,
+        )
         await self._write_settings("address", address, label="bus_address")
 
     async def async_write_link_settings(
@@ -273,8 +284,8 @@ class EletechsupDevice(Device):
             raise ValueError(message)
         baud_code = None
         if baudrate is not None:
-            if baudrate not in self._profile.baudrates:
-                raise UnsupportedValueError("baudrate", baudrate, self._profile.baudrates)
+            if baudrate not in self._profile.family.baudrates:
+                raise UnsupportedValueError("baudrate", baudrate, self._profile.family.baudrates)
             baud_code = BAUDRATE_CODES[baudrate]
         parity_code = None
         if parity is not None:
@@ -323,18 +334,18 @@ class EletechsupDevice(Device):
     @property
     def _parity_names(self) -> dict[int, str]:
         """Invert the family parity map: code to name."""
-        return {code: name for name, code in self._profile.parity_codes.items()}
+        return {code: name for name, code in self._profile.family.parity_codes.items()}
 
     def _code_for_parity(self, parity: Parity) -> int:
         """Return the register code the family uses for a parity."""
-        code = self._profile.parity_codes.get(_PARITY_NAME_BY_VALUE[parity])
+        code = self._profile.family.parity_codes.get(_PARITY_NAME_BY_VALUE[parity])
         if code is None:
             raise ValueOutOfRangeError("parity", int(parity), 0, 2)
         return code
 
     def _units_for_ms(self, field: str, milliseconds: int) -> int:
         """Convert a delay in milliseconds to register units of the family."""
-        step = self._profile.bus_delay_step_ms
+        step = self._profile.family.bus_delay_step_ms
         if milliseconds < 0:
             raise ValueOutOfRangeError(field, milliseconds, 0, MAX_RETURN_TIME_MS * step)
         if milliseconds % step:

@@ -101,7 +101,7 @@ class MaskRegistersLayout(Layout):
 
     def settings_component(self) -> Component | None:
         """The settings block, unless the profile says there is none."""
-        if not self._profile.has_service_block:
+        if not self._profile.family.has_service_block:
             return None
         return Settings(self._unit)
 

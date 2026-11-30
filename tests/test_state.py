@@ -4,12 +4,11 @@ from __future__ import annotations
 
 import pytest
 from modbus_connection import ModbusTimeoutError
+from support import synthetic_family, synthetic_profile
 
 from eletechsup_modbus_library import (
     ChannelOutOfRangeError,
-    DeviceProfile,
     EletechsupDevice,
-    MaskRegistersLayout,
     Parity,
     RelationMode,
     require_profile,
@@ -18,15 +17,10 @@ from eletechsup_modbus_library import (
 PROFILE = require_profile("10IOA04")
 
 # A family whose serial interface stops at 19200, as N43VD04 documents.
-NARROW = DeviceProfile(
-    family="test",
+NARROW = synthetic_profile(
+    family=synthetic_family(key="n43vd04", baudrates=(1200, 2400, 4800, 9600, 19200)),
     model="TEST04",
-    name="TEST04",
-    layout=MaskRegistersLayout,
-    digital_inputs=4,
-    digital_outputs=4,
     product_ids=(1004,),
-    baudrates=(1200, 2400, 4800, 9600, 19200),
 )
 
 

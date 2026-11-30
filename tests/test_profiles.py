@@ -1,23 +1,23 @@
-"""Profiles, registry lookups and the extension contract."""
+"""Families, profiles, registry lookups and the extension contract."""
 
 from __future__ import annotations
 
 from types import MappingProxyType
 
 import pytest
+from support import synthetic_family, synthetic_profile
 
 from eletechsup_modbus_library import (
     BAUDRATES,
     PROFILES,
     CorrectionKind,
-    DeviceProfile,
     UnknownFamilyError,
     UnknownLayoutError,
     UnknownModelError,
     UnknownVariantError,
-    baudrates_for_family,
     build_registry,
     families,
+    family_for,
     profile_for_model,
     profile_for_model_in_family,
     profile_for_product_id,
@@ -65,9 +65,26 @@ def test_profile_counts_match_model_name(model: str, channels: int) -> None:
     assert profile.product_ids == (1000 + channels,)
 
 
-def test_profiles_use_mask_layout() -> None:
-    """Every 10IOAXX profile is read through the two masks."""
-    assert {profile.layout for profile in PROFILES.values()} == {MaskRegistersLayout}
+def test_profiles_use_their_family_layout() -> None:
+    """Every 10IOAXX profile is read through the mask layout of its family."""
+    assert {profile.family.layout for profile in PROFILES.values()} == {MaskRegistersLayout}
+    assert {profile.family.key for profile in PROFILES.values()} == {"10ioaxx"}
+
+
+def test_family_lookup_works_before_a_model() -> None:
+    """A caller building a form gets the family without reading a device."""
+    family = family_for("10ioaxx")
+
+    assert family is PROFILES["10IOA04"].family
+    assert family.baudrates == tuple(sorted(BAUDRATES.values()))
+    assert (family.min_address, family.max_address) == (1, 63)
+    assert family.has_service_block is True
+
+
+def test_family_for_unknown_key_raises() -> None:
+    """Asking for a family the registry does not know is a typed error."""
+    with pytest.raises(UnknownFamilyError):
+        family_for("nope")
 
 
 def test_unknown_model_is_none_or_raises() -> None:
@@ -93,22 +110,14 @@ def test_product_id_collision_between_families() -> None:
     """The same numeric product ID in two families stays inside its family."""
     registry = build_registry(
         [
-            DeviceProfile(
-                family="25io",
+            synthetic_profile(
+                family=synthetic_family(key="25io"),
                 model="25IOA08",
-                name="25IOA08",
-                layout=MaskRegistersLayout,
-                digital_inputs=8,
-                digital_outputs=8,
                 product_ids=(2508,),
             ),
-            DeviceProfile(
-                family="n4aia",
+            synthetic_profile(
+                family=synthetic_family(key="n4aia", layout=_PendingLayout),
                 model="N4AIA08",
-                name="N4AIA08",
-                layout=_PendingLayout,
-                digital_inputs=0,
-                digital_outputs=0,
                 product_ids=(2508,),
             ),
         ]
@@ -123,33 +132,50 @@ def test_profiles_for_family_raises_for_unknown_family() -> None:
         profiles_for_family("no-such-family")
 
 
-def test_unknown_layout_is_rejected() -> None:
-    """A layout the library cannot read never enters the registry."""
-    with pytest.raises(UnknownLayoutError):
-        DeviceProfile(
-            family="x",
-            model="X1",
-            name="X1",
-            layout="mystery",  # type: ignore[arg-type]
-            digital_inputs=1,
-            digital_outputs=1,
-            product_ids=(1,),
+def test_two_models_share_their_family_description() -> None:
+    """Models of one family point at one description, not at one per model."""
+    family = synthetic_family(key="25io")
+    registry = build_registry(
+        [
+            synthetic_profile(family=family, model="25IOA08"),
+            synthetic_profile(
+                family=family, model="25IOB16", digital_inputs=16, digital_outputs=16
+            ),
+        ]
+    )
+
+    assert family_for("25io", registry) is family
+    assert all(profile.family is family for profile in profiles_for_family("25io", registry))
+
+
+def test_two_descriptions_of_one_key_are_rejected() -> None:
+    """A family key with two descriptions would make the lookup ambiguous."""
+    with pytest.raises(ValueError, match="two descriptions"):
+        build_registry(
+            [
+                synthetic_profile(family=synthetic_family(key="25io")),
+                synthetic_profile(family=synthetic_family(key="25io"), model="SYNTH02"),
+            ]
         )
 
 
 def test_duplicate_model_is_rejected() -> None:
     """Two profiles for one model name are a programming error."""
-    profile = DeviceProfile(
-        family="x",
-        model="X1",
-        name="X1",
-        layout=MaskRegistersLayout,
-        digital_inputs=1,
-        digital_outputs=1,
-        product_ids=(1,),
-    )
+    profile = synthetic_profile()
     with pytest.raises(ValueError, match="duplicate"):
         build_registry([profile, profile])
+
+
+def test_a_profile_without_a_family_is_rejected() -> None:
+    """A profile must point at a family description, not at a bare string."""
+    with pytest.raises(ValueError, match="DeviceFamily"):
+        synthetic_profile(family="x")
+
+
+def test_a_profile_cannot_declare_family_properties() -> None:
+    """A family fact has one home; a profile cannot carry its own copy."""
+    with pytest.raises(TypeError, match="layout"):
+        synthetic_profile(layout=MaskRegistersLayout)
 
 
 @pytest.mark.parametrize(
@@ -157,40 +183,41 @@ def test_duplicate_model_is_rejected() -> None:
     [
         {"digital_inputs": -1},
         {"digital_outputs": -1},
-        {"bus_delay_step_ms": 0},
-        {"parity_codes": MappingProxyType({"N": 0})},
         {"product_ids": ()},
     ],
 )
 def test_invalid_profiles_are_rejected(kwargs: dict[str, object]) -> None:
-    """Profiles that make no sense are rejected at construction."""
-    base: dict[str, object] = {
-        "family": "x",
-        "model": "X1",
-        "name": "X1",
-        "layout": MaskRegistersLayout,
-        "digital_inputs": 1,
-        "digital_outputs": 1,
-        "product_ids": (1,),
-    }
-    with pytest.raises(
-        ValueError,
-        match=r"cannot be negative|must be positive|must define|required",
-    ):
-        DeviceProfile(**{**base, **kwargs})  # type: ignore[arg-type]
+    """A profile that makes no sense is rejected at construction."""
+    with pytest.raises(ValueError, match=r"cannot be negative|required"):
+        synthetic_profile(**kwargs)
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        pytest.param({"layout": str}, id="layout-not-a-class"),
+        pytest.param({"layout": "mask_registers"}, id="layout-as-a-string"),
+        pytest.param({"bus_delay_step_ms": 0}, id="zero-delay-step"),
+        pytest.param({"bus_delay_step_ms": -5}, id="negative-delay-step"),
+        pytest.param({"parity_codes": MappingProxyType({"N": 0})}, id="incomplete-parity-map"),
+        pytest.param({"baudrates": ()}, id="empty-rate-set"),
+        pytest.param({"baudrates": (9600, 9601)}, id="rate-not-in-the-code-table"),
+        pytest.param({"min_address": 0}, id="address-below-one"),
+        pytest.param({"max_address": 248}, id="address-above-the-byte"),
+        pytest.param({"min_address": 20, "max_address": 10}, id="reversed-range"),
+    ],
+)
+def test_invalid_families_are_rejected(kwargs: dict[str, object]) -> None:
+    """A family the library cannot serve is rejected at construction."""
+    match = r"is not a Layout subclass|must define|must be positive|baud rate|address range"
+    with pytest.raises((ValueError, UnknownLayoutError), match=match):
+        synthetic_family(**kwargs)
 
 
 def test_variant_is_required_and_validated() -> None:
     """A family with variants needs an explicit, known one."""
-    profile = DeviceProfile(
-        family="25io",
-        model="25IOA08",
-        name="25IOA08",
-        layout=MaskRegistersLayout,
-        digital_inputs=8,
-        digital_outputs=8,
-        product_ids=(2508,),
-        variants=("m0_open", "m0_shorted"),
+    profile = synthetic_profile(
+        family=synthetic_family(key="25io"), model="25IOA08", variants=("m0_open", "m0_shorted")
     )
     assert ensure_variant(profile, "m0_open") == "m0_open"
     with pytest.raises(UnknownVariantError):
@@ -226,32 +253,13 @@ def test_analog_channel_decodes_signed_and_scaled_values() -> None:
     assert current.decode(0xFF90) == -112
 
 
-def test_profile_declares_correction_kind() -> None:
-    """A coefficient correction and an absolute one are different kinds."""
-    coefficient = DeviceProfile(
-        family="ryr",
-        model="RYR408B",
-        name="RYR408B",
-        layout=_PendingLayout,
-        digital_inputs=0,
-        digital_outputs=8,
-        product_ids=(0,),
-        correction=CorrectionKind.COEFFICIENT,
-    )
-    absolute = DeviceProfile(
-        family="ptdnc04",
-        model="PTDNC04",
-        name="PTDNC04",
-        layout=_PendingLayout,
-        digital_inputs=0,
-        digital_outputs=0,
-        product_ids=(0,),
-        correction=CorrectionKind.ABSOLUTE,
-        analog_inputs=(AnalogChannel("temperature", "°C", 0.1, signed=True),),
-    )
+def test_family_declares_correction_kind() -> None:
+    """A coefficient correction and an absolute one are different families."""
+    coefficient = synthetic_family(key="ryr", correction=CorrectionKind.COEFFICIENT)
+    absolute = synthetic_family(key="ptdnc04", correction=CorrectionKind.ABSOLUTE)
+
     assert coefficient.correction is CorrectionKind.COEFFICIENT
     assert absolute.correction is CorrectionKind.ABSOLUTE
-    assert absolute.analog_inputs[0].unit == "°C"
 
 
 def test_foreign_profile_does_not_change_builtin_reading() -> None:
@@ -259,36 +267,17 @@ def test_foreign_profile_does_not_change_builtin_reading() -> None:
     registry = build_registry(
         [
             *PROFILES.values(),
-            DeviceProfile(
-                family="n4aia",
+            synthetic_profile(
+                family=synthetic_family(
+                    key="n4aia", layout=_PendingLayout, has_service_block=False
+                ),
                 model="N4AIA08",
-                name="N4AIA08",
-                layout=_PendingLayout,
-                digital_inputs=0,
-                digital_outputs=0,
                 product_ids=(2508,),
-                has_service_block=False,
             ),
         ]
     )
     assert profile_for_model("10IOA08", registry) is require_profile("10IOA08")
-    assert profile_for_model("N4AIA08", registry).has_service_block is False
-
-
-def test_layout_must_be_a_layout_subclass() -> None:
-    """A profile cannot point at a class the library does not know how to read."""
-    base = {
-        "family": "x",
-        "model": "X1",
-        "name": "X1",
-        "digital_inputs": 1,
-        "digital_outputs": 1,
-        "product_ids": (1,),
-    }
-    with pytest.raises(UnknownLayoutError):
-        DeviceProfile(**{**base, "layout": str})  # type: ignore[arg-type]
-    with pytest.raises(UnknownLayoutError):
-        DeviceProfile(**{**base, "layout": "mask_registers"})  # type: ignore[arg-type]
+    assert profile_for_model("N4AIA08", registry).family.has_service_block is False
 
 
 def test_mask_layout_builds_the_mask_components(mock_modbus_unit) -> None:
@@ -299,84 +288,19 @@ def test_mask_layout_builds_the_mask_components(mock_modbus_unit) -> None:
 
 
 def test_mask_layout_skips_the_settings_block(mock_modbus_unit) -> None:
-    """A profile without the service block gets no settings component."""
-    profile = DeviceProfile(
-        family="x",
-        model="X1",
-        name="X1",
-        layout=MaskRegistersLayout,
-        digital_inputs=1,
-        digital_outputs=1,
-        product_ids=(1,),
-        has_service_block=False,
-    )
+    """A family without the service block gets no settings component."""
+    profile = synthetic_profile(family=synthetic_family(has_service_block=False), model="X1")
     layout = MaskRegistersLayout(mock_modbus_unit, profile)
     assert layout.settings_component() is None
 
 
-def test_a_profile_supports_every_standard_rate_by_default() -> None:
-    """A profile that says nothing accepts the whole code table."""
-    assert require_profile("10IOA04").baudrates == tuple(BAUDRATES.values())
+def test_a_family_supports_every_standard_rate_by_default() -> None:
+    """A family that says nothing accepts the whole code table."""
+    assert family_for("10ioaxx").baudrates == tuple(BAUDRATES.values())
 
 
-def test_the_family_set_is_the_common_set_of_its_models() -> None:
-    """All models of 10IOAXX share the standard table, so that is the family set."""
-    assert baudrates_for_family("10ioaxx") == tuple(sorted(BAUDRATES.values()))
+def test_a_family_can_narrow_its_rate_set() -> None:
+    """A family with a shorter table exposes only its own rates."""
+    narrow = synthetic_family(key="n43vd04", baudrates=(1200, 9600, 19200))
 
-
-def test_a_narrower_model_narrows_the_family_set() -> None:
-    """A caller that has no model yet gets only the rates every model supports."""
-    base = {
-        "family": "n43vd04",
-        "layout": _PendingLayout,
-        "digital_inputs": 0,
-        "digital_outputs": 0,
-    }
-    registry = build_registry(
-        [
-            DeviceProfile(
-                **base,
-                model="N43VD04",
-                name="N43VD04",
-                product_ids=(4304,),
-                baudrates=(1200, 2400, 4800, 9600, 19200),
-            ),
-            DeviceProfile(
-                **base,
-                model="N43VD08",
-                name="N43VD08",
-                product_ids=(4308,),
-                baudrates=(1200, 9600, 19200),
-            ),
-        ]
-    )
-
-    assert baudrates_for_family("n43vd04", registry) == (1200, 9600, 19200)
-
-
-def test_baudrates_for_unknown_family_raises() -> None:
-    """Asking for a family the registry does not know is an error, not an empty set."""
-    with pytest.raises(UnknownFamilyError):
-        baudrates_for_family("nope")
-
-
-@pytest.mark.parametrize(
-    "baudrates",
-    [
-        pytest.param((), id="empty"),
-        pytest.param((9600, 9601), id="not-in-the-code-table"),
-    ],
-)
-def test_a_profile_with_an_impossible_rate_set_is_rejected(baudrates: tuple[int, ...]) -> None:
-    """A rate the protocol does not have would be offered to the user and then fail."""
-    with pytest.raises(ValueError, match="baud rate"):
-        DeviceProfile(
-            family="test",
-            model="TEST01",
-            name="TEST01",
-            layout=_PendingLayout,
-            digital_inputs=0,
-            digital_outputs=0,
-            product_ids=(1,),
-            baudrates=baudrates,
-        )
+    assert narrow.baudrates == (1200, 9600, 19200)

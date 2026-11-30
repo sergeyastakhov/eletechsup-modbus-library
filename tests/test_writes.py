@@ -3,12 +3,11 @@
 from __future__ import annotations
 
 import pytest
+from support import synthetic_family, synthetic_profile
 
 from eletechsup_modbus_library import (
     ChannelOutOfRangeError,
-    DeviceProfile,
     EletechsupDevice,
-    MaskRegistersLayout,
     Parity,
     RelationMode,
     UnsupportedOperationError,
@@ -21,15 +20,10 @@ from eletechsup_modbus_library import (
 PROFILE = require_profile("10IOA04")
 
 # A family whose serial interface stops at 19200, as N43VD04 documents.
-NARROW = DeviceProfile(
-    family="test",
+NARROW = synthetic_profile(
+    family=synthetic_family(key="n43vd04", baudrates=(1200, 2400, 4800, 9600, 19200)),
     model="TEST04",
-    name="TEST04",
-    layout=MaskRegistersLayout,
-    digital_inputs=4,
-    digital_outputs=4,
     product_ids=(1004,),
-    baudrates=(1200, 2400, 4800, 9600, 19200),
 )
 
 
@@ -125,8 +119,6 @@ async def test_set_relation_reports_ignored_write(
         ("async_set_auto_report", 256),
         ("async_set_return_time", -1),
         ("async_set_return_time", 256),
-        ("async_write_bus_address", 0),
-        ("async_write_bus_address", 64),
     ],
 )
 async def test_value_ranges_are_checked_before_the_bus(
@@ -148,14 +140,18 @@ async def test_set_auto_report_and_return_time(device: EletechsupDevice, writes:
     assert device.settings_snapshot.return_time_ms == 12
 
 
-async def test_bus_address_write_reports_dip_model(
-    mock_modbus_unit, device: EletechsupDevice
+async def test_a_writable_address_reports_a_write_the_device_ignored(
+    mock_modbus_unit,
 ) -> None:
-    """On a DIP-addressed model the write is acknowledged but not stored."""
+    """A device that keeps its old address is reported, not assumed to have moved."""
 
     def keep_old(event) -> None:
         mock_modbus_unit.holding[event.address] = 1
 
+    device = EletechsupDevice(
+        mock_modbus_unit,
+        synthetic_profile(family=synthetic_family(address_writable=True)),
+    )
     mock_modbus_unit.on_write(keep_old)
     with pytest.raises(ValueNotStoredError) as error:
         await device.async_write_bus_address(5)
@@ -185,7 +181,7 @@ async def test_link_settings_reject_a_rate_the_family_lacks(mock_modbus_unit, wr
     with pytest.raises(UnsupportedValueError) as error:
         await device.async_write_link_settings(baudrate=38400)
 
-    assert error.value.supported == NARROW.baudrates
+    assert error.value.supported == NARROW.family.baudrates
     assert writes == []
 
 
@@ -250,25 +246,11 @@ async def test_link_settings_report_ignored_parity(
     assert (error.value.requested, error.value.stored) == (2, 0)
 
 
-def _profile(**overrides: object):
-    """Build a synthetic profile for behaviour that 10IOAXX does not exercise."""
-    base: dict[str, object] = {
-        "family": "synthetic",
-        "model": "SYNTH01",
-        "name": "SYNTH01",
-        "layout": MaskRegistersLayout,
-        "digital_inputs": 2,
-        "digital_outputs": 2,
-        "product_ids": (1,),
-    }
-    return DeviceProfile(**{**base, **overrides})  # type: ignore[arg-type]
-
-
-async def test_parity_codes_come_from_the_profile(mock_modbus_unit, writes: list) -> None:
+async def test_parity_codes_come_from_the_family(mock_modbus_unit, writes: list) -> None:
     """A family with reordered parity codes writes its own code for EVEN."""
     device = EletechsupDevice(
         mock_modbus_unit,
-        _profile(parity_codes={"N": 2, "O": 1, "E": 0}),
+        synthetic_profile(family=synthetic_family(parity_codes={"N": 2, "O": 1, "E": 0})),
     )
     await device.async_write_link_settings(parity=Parity.EVEN)
 
@@ -276,11 +258,13 @@ async def test_parity_codes_come_from_the_profile(mock_modbus_unit, writes: list
     assert device.parity is Parity.EVEN
 
 
-async def test_return_time_is_converted_with_the_profile_step(
+async def test_return_time_is_converted_with_the_family_step(
     mock_modbus_unit, writes: list
 ) -> None:
     """A 40 ms family stores 200 ms as five register units."""
-    device = EletechsupDevice(mock_modbus_unit, _profile(bus_delay_step_ms=40))
+    device = EletechsupDevice(
+        mock_modbus_unit, synthetic_profile(family=synthetic_family(bus_delay_step_ms=40))
+    )
     await device.async_set_return_time(200)
 
     assert [(event.address, event.values) for event in writes] == [(0x00FC, [5])]
@@ -289,17 +273,21 @@ async def test_return_time_is_converted_with_the_profile_step(
 
 async def test_return_time_must_be_a_multiple_of_the_step(mock_modbus_unit, writes: list) -> None:
     """A delay the register cannot express is rejected before the bus."""
-    device = EletechsupDevice(mock_modbus_unit, _profile(bus_delay_step_ms=40))
+    device = EletechsupDevice(
+        mock_modbus_unit, synthetic_profile(family=synthetic_family(bus_delay_step_ms=40))
+    )
     with pytest.raises(ValueError, match="multiple of 40"):
         await device.async_set_return_time(210)
     assert writes == []
 
 
-async def test_profile_without_service_block_skips_the_settings(
+async def test_family_without_service_block_skips_the_settings(
     mock_modbus_unit, writes: list
 ) -> None:
-    """A profile without the settings block never touches 0x00F7-0x00FF."""
-    device = EletechsupDevice(mock_modbus_unit, _profile(has_service_block=False))
+    """A family without the settings block never touches 0x00F7-0x00FF."""
+    device = EletechsupDevice(
+        mock_modbus_unit, synthetic_profile(family=synthetic_family(has_service_block=False))
+    )
 
     assert device.settings is None
     await device.async_update_settings()
@@ -322,7 +310,9 @@ async def test_factory_reset_field_accepts_only_zero(device: EletechsupDevice) -
 
 async def test_output_write_has_no_channel_limit(mock_modbus_unit, writes: list) -> None:
     """A 32-channel model writes its last channel without any new code."""
-    device = EletechsupDevice(mock_modbus_unit, _profile(digital_outputs=32, digital_inputs=32))
+    device = EletechsupDevice(
+        mock_modbus_unit, synthetic_profile(digital_outputs=32, digital_inputs=32)
+    )
     await device.async_set_digital_output(31, on=True)
 
     assert [(event.register_type, event.address, event.values) for event in writes] == [

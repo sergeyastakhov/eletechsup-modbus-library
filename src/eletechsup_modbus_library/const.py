@@ -47,7 +47,12 @@ class RelationMode(IntEnum):
 class CorrectionKind(StrEnum):
     """How a measured value is corrected."""
 
+    #: The device stores a multiplier: 1000 means no correction, 1250 means +25 %,
+    #: 800 means -20 %. The reading is multiplied by the coefficient before use.
     COEFFICIENT = "coefficient"
+    #: The device stores the true value itself, not a multiplier: to correct a reading of
+    #: 11.60 V to 12.00 V the caller writes 1200. Such registers are usually write-only,
+    #: so a write cannot be confirmed by reading it back.
     ABSOLUTE = "absolute"
 
 

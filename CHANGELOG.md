@@ -20,6 +20,8 @@ Fixes found by the verification pass over 0.1.0.
   variant.
 - `Layout` is documented as a public extension point: custom layouts and profiles are supported, and
   a profile whose layout is not a `Layout` subclass is rejected.
+- The correction kind is declared once, on the profile: the per-channel field was a duplicate and is
+  gone, and both kinds carry a description of what the device stores.
 
 ## 0.1.0
 

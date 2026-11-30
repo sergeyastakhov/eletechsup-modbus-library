@@ -271,6 +271,32 @@ def test_product_id_lookup_handles_the_second_collision() -> None:
     assert profile_for_product_id("n4aia", 2516, registry).model == "N4AIB16"
 
 
+async def test_unknown_codes_stay_visible_in_the_dump(
+    mock_modbus_unit, device: EletechsupDevice
+) -> None:
+    """An unknown code decodes to ``None`` and keeps its raw value in the dump."""
+    mock_modbus_unit.holding[0x00FA] = 7
+    mock_modbus_unit.holding[0x00FF] = 5
+
+    await device.async_update_settings()
+    raw = await device.async_read_raw()
+
+    assert device.relation is None
+    assert device.parity is None
+    assert raw["holding"][0x00FA] == 7
+    assert raw["holding"][0x00FF] == 5
+
+
+@pytest.mark.parametrize(("code", "rate"), [(3, 9600), (4, 19200)])
+async def test_known_baudrate_codes(
+    mock_modbus_unit, device: EletechsupDevice, code: int, rate: int
+) -> None:
+    """A known speed code decodes to bit/s."""
+    mock_modbus_unit.holding[0x00FE] = code
+    await device.async_update_settings()
+    assert device.baudrate == rate
+
+
 async def test_reordered_parity_map_handles_odd(mock_modbus_unit) -> None:
     """With a reordered map the ODD parity uses the code the family declares."""
     device = EletechsupDevice(mock_modbus_unit, _profile(parity_codes={"N": 2, "O": 1, "E": 0}))

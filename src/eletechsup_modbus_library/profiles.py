@@ -27,7 +27,6 @@ class AnalogChannel:
     unit: str
     scale: float = 1.0
     signed: bool = False
-    correction: CorrectionKind | None = None
 
     def decode(self, raw: int) -> float:
         """Turn a register word into the physical value."""

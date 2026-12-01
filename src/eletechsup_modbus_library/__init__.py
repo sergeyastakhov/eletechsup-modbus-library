@@ -24,7 +24,9 @@ from .const import (
     MANUFACTURER,
     MAX_AUTO_REPORT_SECONDS,
     MAX_MODBUS_ADDRESS,
+    MAX_RETURN_TIME_LIMIT,
     MAX_RETURN_TIME_MS,
+    MAX_RETURN_TIME_STEPS,
     CorrectionKind,
     Parity,
     RelationMode,
@@ -57,7 +59,7 @@ from .registry import (
     require_profile,
 )
 
-__version__: Final = "0.3.0"
+__version__: Final = "0.4.0"
 
 __all__ = [
     "BAUDRATES",
@@ -80,7 +82,9 @@ __all__ = [
     "MANUFACTURER",
     "MAX_AUTO_REPORT_SECONDS",
     "MAX_MODBUS_ADDRESS",
+    "MAX_RETURN_TIME_LIMIT",
     "MAX_RETURN_TIME_MS",
+    "MAX_RETURN_TIME_STEPS",
     "PROFILES",
     "AnalogChannel",
     "ChannelOutOfRangeError",

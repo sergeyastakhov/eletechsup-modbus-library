@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.4.0 - 2026-12-01
+
+The answer delay now has a per-family limit: the register stores family steps, and the documents disagree
+on how many it holds.
+
+- `DeviceFamily.max_return_time_steps` declares how many values the delay register keeps: 255 for 10IOAXX
+  (the range the live modules showed) and 25 for the 40 ms families, whose documents promise 0…25 and
+  1000 ms. The field is validated as 1…65535, because a wider register than one byte is possible.
+- `EletechsupDevice` checks a delay against that limit before a frame: a family that stores 0…25 rejects
+  26…255 instead of writing a value its register does not keep. A read stays a fact — a register value above
+  the limit is returned as it is.
+- `MAX_RETURN_TIME_STEPS` (255, the widest register the library knows — one byte) replaces the misnamed
+  `MAX_RETURN_TIME_MS`, which remains as an alias; `MAX_RETURN_TIME_LIMIT` (65535) is the upper bound of the
+  family field.
+- `docs/FAMILIES.md` lists the step and the register limit per family, including the PT documents that
+  promise 1000 ms at 1 ms per step and the PTDNC04 document that says both 0…25 and 0…1000 ms.
+- No dependency changes: the `modbus-connection` floor stays 4.12.4.
+
 ## 0.3.0 - 2026-12-01
 
 Families are described once, and a family decides which baud rates exist; a model's profile points at

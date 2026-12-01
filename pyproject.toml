@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "eletechsup-modbus-library"
-version = "0.3.0"
+version = "0.4.0"
 description = "Async Modbus RTU library for Eletechsup relay, IO, PWM and measurement modules"
 readme = "README.md"
 requires-python = ">=3.14"

@@ -12,7 +12,6 @@ from .const import (
     BAUDRATES,
     FACTORY_RESET_VALUE,
     MAX_AUTO_REPORT_SECONDS,
-    MAX_RETURN_TIME_MS,
     Parity,
     RelationMode,
 )
@@ -345,14 +344,16 @@ class EletechsupDevice(Device):
 
     def _units_for_ms(self, field: str, milliseconds: int) -> int:
         """Convert a delay in milliseconds to register units of the family."""
-        step = self._profile.family.bus_delay_step_ms
+        family = self._profile.family
+        step = family.bus_delay_step_ms
+        limit = family.max_return_time_steps
         if milliseconds < 0:
-            raise ValueOutOfRangeError(field, milliseconds, 0, MAX_RETURN_TIME_MS * step)
+            raise ValueOutOfRangeError(field, milliseconds, 0, limit * step)
         if milliseconds % step:
             message = f"{field} must be a multiple of {step} ms"
             raise ValueError(message)
         units = milliseconds // step
-        self._check_value(field, units, 0, MAX_RETURN_TIME_MS)
+        self._check_value(field, units, 0, limit)
         return units
 
     def _check_output(self, channel: int) -> None:

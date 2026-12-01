@@ -21,7 +21,7 @@ from .const import (
     HOLDING_SETTINGS_START,
     MAX_AUTO_REPORT_SECONDS,
     MAX_MODBUS_ADDRESS,
-    MAX_RETURN_TIME_MS,
+    MAX_RETURN_TIME_STEPS,
 )
 
 WORD_MAX = 0xFFFF
@@ -47,7 +47,7 @@ def _relation(value: Any) -> int:
 
 
 def _return_time(value: Any) -> int:
-    return _word(value, minimum=0, maximum=MAX_RETURN_TIME_MS)
+    return _word(value, minimum=0, maximum=MAX_RETURN_TIME_STEPS)
 
 
 def _address(value: Any) -> int:

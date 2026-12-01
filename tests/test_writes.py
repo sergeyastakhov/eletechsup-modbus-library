@@ -281,6 +281,21 @@ async def test_return_time_must_be_a_multiple_of_the_step(mock_modbus_unit, writ
     assert writes == []
 
 
+async def test_return_time_is_limited_by_the_family(mock_modbus_unit, writes: list) -> None:
+    """A 40 ms family with 25 steps stops at 1000 ms, as its document says."""
+    narrow = synthetic_family(bus_delay_step_ms=40, max_return_time_steps=25)
+    device = EletechsupDevice(mock_modbus_unit, synthetic_profile(family=narrow))
+
+    await device.async_set_return_time(1000)
+    assert [(event.address, event.values) for event in writes] == [(0x00FC, [25])]
+
+    writes.clear()
+    with pytest.raises(ValueOutOfRangeError) as error:
+        await device.async_set_return_time(1040)
+    assert (error.value.minimum, error.value.maximum) == (0, 25)
+    assert writes == []
+
+
 async def test_family_without_service_block_skips_the_settings(
     mock_modbus_unit, writes: list
 ) -> None:

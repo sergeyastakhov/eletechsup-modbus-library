@@ -198,6 +198,8 @@ def test_invalid_profiles_are_rejected(kwargs: dict[str, object]) -> None:
         pytest.param({"layout": str}, id="layout-not-a-class"),
         pytest.param({"layout": "mask_registers"}, id="layout-as-a-string"),
         pytest.param({"bus_delay_step_ms": 0}, id="zero-delay-step"),
+        pytest.param({"max_return_time_steps": 0}, id="zero-delay-limit"),
+        pytest.param({"max_return_time_steps": 65536}, id="delay-limit-above-the-word"),
         pytest.param({"bus_delay_step_ms": -5}, id="negative-delay-step"),
         pytest.param({"parity_codes": MappingProxyType({"N": 0})}, id="incomplete-parity-map"),
         pytest.param({"baudrates": ()}, id="empty-rate-set"),
@@ -209,7 +211,10 @@ def test_invalid_profiles_are_rejected(kwargs: dict[str, object]) -> None:
 )
 def test_invalid_families_are_rejected(kwargs: dict[str, object]) -> None:
     """A family the library cannot serve is rejected at construction."""
-    match = r"is not a Layout subclass|must define|must be positive|baud rate|address range"
+    match = (
+        r"is not a Layout subclass|must define|must be positive"
+        r"|return-time limit|baud rate|address range"
+    )
     with pytest.raises((ValueError, UnknownLayoutError), match=match):
         synthetic_family(**kwargs)
 

@@ -27,7 +27,15 @@ COIL_OUTPUT_START: Final = 0x0000
 #: The Modbus address field is one byte, so 247 is the highest valid address.
 MAX_MODBUS_ADDRESS: Final = 247
 MAX_AUTO_REPORT_SECONDS: Final = 255
-MAX_RETURN_TIME_MS: Final = 255
+
+#: The widest answer-delay register the library knows about: one byte of family steps.
+MAX_RETURN_TIME_STEPS: Final = 255
+
+#: Older name of :data:`MAX_RETURN_TIME_STEPS`; the value counts steps, not milliseconds.
+MAX_RETURN_TIME_MS: Final = MAX_RETURN_TIME_STEPS
+
+#: A wider register than one byte is possible, so a family may declare more steps.
+MAX_RETURN_TIME_LIMIT: Final = 0xFFFF
 FACTORY_RESET_VALUE: Final = 0
 SIGN_BIT: Final = 0x8000
 WORD_MODULUS: Final = 0x10000

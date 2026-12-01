@@ -11,6 +11,8 @@ from .const import (
     DEFAULT_PARITY_CODES,
     FAMILY_10IOAXX_KEY,
     MAX_MODBUS_ADDRESS,
+    MAX_RETURN_TIME_LIMIT,
+    MAX_RETURN_TIME_STEPS,
     CorrectionKind,
 )
 from .errors import UnknownLayoutError
@@ -42,6 +44,7 @@ class DeviceFamily:
         default_factory=lambda: MappingProxyType(dict(DEFAULT_PARITY_CODES))
     )
     bus_delay_step_ms: int = 1
+    max_return_time_steps: int = MAX_RETURN_TIME_STEPS
     address_writable: bool = False
     bus_settings_need_power_cycle: bool = True
     has_service_block: bool = True
@@ -56,6 +59,12 @@ class DeviceFamily:
             raise ValueError(message)
         if self.bus_delay_step_ms <= 0:
             message = f"{self.key}: return-time step must be positive"
+            raise ValueError(message)
+        if not 1 <= self.max_return_time_steps <= MAX_RETURN_TIME_LIMIT:
+            message = (
+                f"{self.key}: return-time limit {self.max_return_time_steps} "
+                f"is outside 1..{MAX_RETURN_TIME_LIMIT} steps"
+            )
             raise ValueError(message)
         if not self.baudrates:
             message = f"{self.key}: at least one baud rate is required"
@@ -73,10 +82,13 @@ class DeviceFamily:
 
 
 #: The 10IOAXX line: mask registers, DIP-switch address, 1 ms return-time step.
+#: The 0..255 delay range is the one the live modules showed, not the 0..25 the
+#: manufacturer's document promises.
 FAMILY_10IOAXX: Final = DeviceFamily(
     key=FAMILY_10IOAXX_KEY,
     name="10IOAXX",
     layout=MaskRegistersLayout,
     min_address=1,
     max_address=63,
+    max_return_time_steps=MAX_RETURN_TIME_STEPS,
 )

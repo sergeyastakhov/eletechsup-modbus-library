@@ -27,6 +27,7 @@ from .const import (
     MAX_RETURN_TIME_LIMIT,
     MAX_RETURN_TIME_MS,
     MAX_RETURN_TIME_STEPS,
+    MAX_UNIT_ID,
     CorrectionKind,
     Parity,
     RelationMode,
@@ -35,6 +36,7 @@ from .device import EletechsupDevice, SettingsSnapshot
 from .errors import (
     ChannelOutOfRangeError,
     EletechsupError,
+    ResetUnitRequiredError,
     UnknownFamilyError,
     UnknownLayoutError,
     UnknownModelError,
@@ -44,8 +46,9 @@ from .errors import (
     ValueNotStoredError,
     ValueOutOfRangeError,
 )
-from .families import FAMILY_10IOAXX, DeviceFamily
-from .layouts import Layout, MaskRegistersLayout
+from .families import FAMILY_10IOAXX, FAMILY_R4D7G04, DeviceFamily
+from .families.family_10ioaxx import IOAXXLayout
+from .layouts import Layout
 from .profiles import AnalogChannel, DeviceProfile
 from .registry import (
     PROFILES,
@@ -59,7 +62,7 @@ from .registry import (
     require_profile,
 )
 
-__version__: Final = "0.4.0"
+__version__: Final = "0.5.0"
 
 __all__ = [
     "BAUDRATES",
@@ -67,6 +70,7 @@ __all__ = [
     "COIL_OUTPUT_START",
     "DEFAULT_PARITY_CODES",
     "FAMILY_10IOAXX",
+    "FAMILY_R4D7G04",
     "HOLDING_ADDRESS",
     "HOLDING_AUTO_REPORT",
     "HOLDING_BAUDRATE",
@@ -85,6 +89,7 @@ __all__ = [
     "MAX_RETURN_TIME_LIMIT",
     "MAX_RETURN_TIME_MS",
     "MAX_RETURN_TIME_STEPS",
+    "MAX_UNIT_ID",
     "PROFILES",
     "AnalogChannel",
     "ChannelOutOfRangeError",
@@ -93,10 +98,11 @@ __all__ = [
     "DeviceProfile",
     "EletechsupDevice",
     "EletechsupError",
+    "IOAXXLayout",
     "Layout",
-    "MaskRegistersLayout",
     "Parity",
     "RelationMode",
+    "ResetUnitRequiredError",
     "SettingsSnapshot",
     "UnknownFamilyError",
     "UnknownLayoutError",

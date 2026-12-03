@@ -6,17 +6,25 @@ from dataclasses import dataclass
 
 from .const import SIGN_BIT, WORD_MODULUS
 from .errors import UnknownVariantError
-from .families import DeviceFamily
+from .families.base import DeviceFamily
 
 
 @dataclass(frozen=True, slots=True)
 class AnalogChannel:
-    """One measured channel: what it measures and how to decode a raw word."""
+    """One measured channel: what it measures and how to decode a raw word.
+
+    The channel is identified by its terminal, not by the quantity: two voltage
+    inputs of the same range stay two channels. ``maximum`` is the nominal full
+    scale from the documentation; the library does not clamp a reading to it.
+    """
 
     quantity: str
     unit: str
     scale: float = 1.0
     signed: bool = False
+    key: str = ""
+    terminal: str | None = None
+    maximum: float | None = None
 
     def decode(self, raw: int) -> float:
         """Turn a register word into the physical value."""
@@ -50,9 +58,20 @@ class DeviceProfile:
         if self.digital_inputs < 0 or self.digital_outputs < 0:
             message = f"{self.model}: channel counts cannot be negative"
             raise ValueError(message)
-        if not self.product_ids:
-            message = f"{self.model}: at least one product ID is required"
+        if self.family.has_product_id:
+            if not self.product_ids:
+                message = f"{self.model}: at least one product ID is required"
+                raise ValueError(message)
+        elif self.product_ids:
+            message = (
+                f"{self.model}: family {self.family.key!r} has no Product ID register, "
+                "so the profile must not declare one"
+            )
             raise ValueError(message)
+        if 0 in self.product_ids:
+            message = f"{self.model}: product ID 0 means the register did not answer"
+            raise ValueError(message)
+        _validate_analog_channels(self.analog_inputs, self.model)
 
 
 def _require_family(family: object, model: str) -> None:
@@ -64,6 +83,27 @@ def _require_family(family: object, model: str) -> None:
     if not isinstance(family, DeviceFamily):
         message = f"{model!r}: family must be a DeviceFamily, got {family!r}"
         raise ValueError(message)
+
+
+def _validate_analog_channels(channels: tuple[AnalogChannel, ...], model: str) -> None:
+    """Reject a profile whose analog channels cannot be told apart."""
+    keys: set[str] = set()
+    terminals: set[str] = set()
+    for channel in channels:
+        if not channel.key:
+            message = f"{model}: analog channel key is required"
+            raise ValueError(message)
+        if not channel.terminal:
+            message = f"{model}: analog channel terminal is required"
+            raise ValueError(message)
+        if channel.key in keys:
+            message = f"{model}: duplicate analog channel key {channel.key!r}"
+            raise ValueError(message)
+        if channel.terminal in terminals:
+            message = f"{model}: duplicate analog channel terminal {channel.terminal!r}"
+            raise ValueError(message)
+        keys.add(channel.key)
+        terminals.add(channel.terminal)
 
 
 def ensure_variant(profile: DeviceProfile, variant: str | None) -> str | None:

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from eletechsup_modbus_library import DeviceFamily, DeviceProfile, MaskRegistersLayout
+from eletechsup_modbus_library import DeviceFamily, DeviceProfile, IOAXXLayout
 
 
 def synthetic_family(**overrides: Any) -> DeviceFamily:
@@ -16,7 +16,7 @@ def synthetic_family(**overrides: Any) -> DeviceFamily:
     base: dict[str, Any] = {
         "key": "synthetic",
         "name": "SYNTH",
-        "layout": MaskRegistersLayout,
+        "layout": IOAXXLayout,
         "min_address": 1,
         "max_address": 63,
     }

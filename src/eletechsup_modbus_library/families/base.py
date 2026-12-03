@@ -1,27 +1,27 @@
-"""Family descriptions: what is the same for every model of a product line."""
+"""The family contract: what every model of a product line shares."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING
 
-from .const import (
+from eletechsup_modbus_library.const import (
     BAUDRATES,
     DEFAULT_PARITY_CODES,
-    FAMILY_10IOAXX_KEY,
     MAX_MODBUS_ADDRESS,
     MAX_RETURN_TIME_LIMIT,
     MAX_RETURN_TIME_STEPS,
+    MAX_UNIT_ID,
     CorrectionKind,
 )
-from .errors import UnknownLayoutError
-from .layouts import Layout, MaskRegistersLayout
+from eletechsup_modbus_library.errors import UnknownLayoutError
+from eletechsup_modbus_library.layouts import Layout
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-__all__ = ["FAMILY_10IOAXX", "DeviceFamily"]
+__all__ = ["DeviceFamily"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,8 +46,11 @@ class DeviceFamily:
     bus_delay_step_ms: int = 1
     max_return_time_steps: int = MAX_RETURN_TIME_STEPS
     address_writable: bool = False
+    address_applies_immediately: bool = False
     bus_settings_need_power_cycle: bool = True
     has_service_block: bool = True
+    has_product_id: bool = True
+    reset_unit_id: int | None = None
     correction: CorrectionKind | None = None
 
     def __post_init__(self) -> None:
@@ -79,16 +82,6 @@ class DeviceFamily:
                 f"is outside 1..{MAX_MODBUS_ADDRESS}"
             )
             raise ValueError(message)
-
-
-#: The 10IOAXX line: mask registers, DIP-switch address, 1 ms return-time step.
-#: The 0..255 delay range is the one the live modules showed, not the 0..25 the
-#: manufacturer's document promises.
-FAMILY_10IOAXX: Final = DeviceFamily(
-    key=FAMILY_10IOAXX_KEY,
-    name="10IOAXX",
-    layout=MaskRegistersLayout,
-    min_address=1,
-    max_address=63,
-    max_return_time_steps=MAX_RETURN_TIME_STEPS,
-)
+        if self.reset_unit_id is not None and not 0 <= self.reset_unit_id <= MAX_UNIT_ID:
+            message = f"{self.key}: reset unit id {self.reset_unit_id} is outside 0..{MAX_UNIT_ID}"
+            raise ValueError(message)

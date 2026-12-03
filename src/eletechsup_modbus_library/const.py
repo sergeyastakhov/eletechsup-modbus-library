@@ -24,8 +24,14 @@ HOLDING_PARITY: Final = 0x00FF
 
 COIL_OUTPUT_START: Final = 0x0000
 
-#: The Modbus address field is one byte, so 247 is the highest valid address.
-MAX_MODBUS_ADDRESS: Final = 247
+#: The highest address the documentation of a supported device declares. The
+#: Modbus specification stops at 247, but R4D7G04 documents 248 and accepts it;
+#: staying inside the specification is the caller's choice, not the library's.
+MAX_MODBUS_ADDRESS: Final = 248
+
+#: A unit id is one byte. 0 is the standard broadcast; 0xFF is reserved by the
+#: specification and used by some devices as a special reset address.
+MAX_UNIT_ID: Final = 0xFF
 MAX_AUTO_REPORT_SECONDS: Final = 255
 
 #: The widest answer-delay register the library knows about: one byte of family steps.

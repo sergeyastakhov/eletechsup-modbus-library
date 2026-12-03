@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.5.0 - 2026-12-03
+
+The second family, R4D7G04, adds analog inputs and corrections, and the family code moves into
+per-family packages.
+
+- `R4D7G04`: four relays, two discrete inputs and three analog inputs (I1 current, V1 0–10 V,
+  V2 0–24 V). It has no Product ID, a writable address (1–248, applied immediately), a 40 ms
+  answer-delay step with a 25-step limit, reordered parity codes (1 = even, 2 = odd), a factory reset
+  frame that targets 0xFF (not the standard broadcast 0), and separate analog/discrete auto-report
+  periods.
+- `AnalogChannel` grew `key`, `terminal` and `maximum`; channels are identified by terminal (`i1`,
+  `v1`, `v2`), not by quantity, so two voltage inputs stay two channels.
+- `DeviceFamily` grew `has_product_id`, `address_applies_immediately` and `reset_unit_id`;
+  a profile without product IDs is accepted only when its family says the register does not exist.
+  `MAX_MODBUS_ADDRESS` is now 248, the documented R4D7G04 limit.
+- **Breaking:** `MaskRegistersLayout` is now `IOAXXLayout`; `State`, `Settings` and `OutputMask` are
+  `IOAXXState`, `IOAXXSettings` and `IOAXXOutputMask` in `families/family_10ioaxx/components.py`.
+  `components.py` and `families.py` are gone; each family owns a package.
+- `EletechsupDevice` takes a `reset_unit` argument for the reset frame that targets a special address;
+  calling it without the unit raises `ResetUnitRequiredError`, which names the model and the required
+  address. The address write skips the read-back when it applies immediately, and the object exposes
+  `async_update_analog()`, `async_update_corrections()`, `analog_input()`, `correction()` and
+  `async_set_correction()`.
+- Documentation: `docs/r4d7g04/` with facts, the research log and the live-check scripts.
+- No dependency changes: the `modbus-connection` floor stays 4.12.4.
+
+
 ## 0.4.0 - 2026-12-01
 
 The answer delay now has a per-family limit: the register stores family steps, and the documents disagree

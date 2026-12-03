@@ -3,11 +3,12 @@
 Async Modbus RTU protocol library for Eletechsup modules. It owns the register map, the value
 decoding and the write rules; it does not own the transport and does not depend on Home Assistant.
 
-The first supported family is **10IOAXX** — industrial IO modules with N opto-isolated inputs and N
-relays on RS485. A family is described once: the register-map layout, the link parameters, the
-correction kind and the service block live in a `DeviceFamily`, while each model's profile points at
-it and declares only what differs — channel counts, product IDs, analog channels and hardware
-variants. A caller that builds a form before reading a device asks `family_for("10ioaxx")` for the
+Two families are supported: **10IOAXX** — industrial IO modules with N opto-isolated inputs and N
+relays on RS485 — and **R4D7G04** — four relays, two discrete inputs and three analog inputs
+(current, 0–10 V, 0–24 V). A family is described once: the register-map layout, the link parameters,
+the correction kind and the service block live in a `DeviceFamily`, while each model's profile points
+at it and declares only what differs — channel counts, product IDs, analog channels and hardware
+variants. A caller that builds a form before reading a device asks `family_for("r4d7g04")` for the
 baud rates and the address range.
 
 ## Installation
@@ -43,6 +44,35 @@ await device.async_write_digital_outputs_mask(0b1001)  # whole mask, verified by
 await device.async_read_raw()  # raw registers for diagnostics, cache untouched
 ```
 
+The R4D7G04 model adds analog channels, their corrections and a writable address:
+
+```python
+from eletechsup_modbus_library import EletechsupDevice, require_profile
+
+device = EletechsupDevice(unit, require_profile("R4D7G04"))
+
+await device.async_update_state()
+await device.async_update_analog()
+current = device.analog_input(0)  # I1, in mA; channels are keyed by terminal
+voltage = device.analog_input(2)  # V2, in V
+
+await device.async_set_correction(0, 1250)  # 1000 means one to one
+await device.async_set_auto_report_ai(0)  # 0 disables the analog reports
+await device.async_set_auto_report_di(0)  # discrete reports have their own period
+
+new_address = await device.async_write_bus_address(5)  # applies immediately
+# The factory reset targets 0xFF, not the standard broadcast 0:
+reset_unit = connection.for_unit(0xFF)  # the caller owns the connection
+await device.async_factory_reset(reset_unit=reset_unit)
+```
+
+The factory reset of this family is documented as `FF 06 00 FB 00 00`; 0xFF is the address that
+frame targets, not the standard Modbus broadcast (0). `family_for("r4d7g04").reset_unit_id` tells the
+caller which address to bind. The caller passes a unit bound to that address for the one call — for
+example a temporary unit — and the library neither creates it nor imports Home Assistant. Without it
+the reset raises `ResetUnitRequiredError`, whose message names the required address, instead of
+writing the wrong frame.
+
 Writing the bus address is part of the same object, but only when the family allows it:
 `async_write_bus_address()` raises `UnsupportedOperationError` on 10IOAXX, where switches set the
 address, and `ValueOutOfRangeError` for an address outside the family's range.
@@ -58,16 +88,18 @@ would fail for reasons that are not an error.
 
 ## Supported devices
 
-| Model | Inputs | Relays | Product ID |
-|---|---|---|---|
-| 10IOA01 | 1 | 1 | 1001 |
-| 10IOA02 | 2 | 2 | 1002 |
-| 10IOA04 | 4 | 4 | 1004 |
-| 10IOA08 | 8 | 8 | 1008 |
-| 10IOA12 | 12 | 12 | 1012 |
+| Model | Inputs | Relays | Analog inputs | Product ID |
+|---|---|---|---|---|
+| 10IOA01 | 1 | 1 | — | 1001 |
+| 10IOA02 | 2 | 2 | — | 1002 |
+| 10IOA04 | 4 | 4 | — | 1004 |
+| 10IOA08 | 8 | 8 | — | 1008 |
+| 10IOA12 | 12 | 12 | — | 1012 |
+| R4D7G04 | 2 | 4 | I1 (0–20 mA), V1 (0–10 V), V2 (0–24 V) | — |
 
 Catalogue articles such as `10IOA0112VR` differ in power supply and enclosure only; the protocol is
-the same, so profiles use the base model name.
+the same, so profiles use the base model name. R4D7G04 has no Product ID register, so its profile
+declares none and a form skips the model step while the family has one model.
 
 ## Dependencies
 
@@ -84,14 +116,23 @@ dependency Home Assistant pins exactly (2026.10.1–2026.10.4 pin 4.12.4, so the
 
 - Defaults: 9600 baud, 8 data bits, no parity, 1 stop bit. The address range and its writability are
   declared by the family: 10IOAXX uses 1–63 and switches, so `async_write_bus_address()` refuses before
-  a frame.
+  a frame; R4D7G04 documents 1–248 and applies a written address immediately.
 - Outputs are read from the holding register `0x0080` and written as single coils; inputs are read
   from `0x0090`. A short input pulse can fall between two polls — the device does not latch it.
+- R4D7G04 reads its three analog words from `0x00A0`–`0x00A2` (I1, V1, V2) and their correction
+  coefficients from `0x00C0`–`0x00C2`; the device applies the coefficient before reporting the value.
+  The analog and discrete auto-report periods are separate registers (`0x00F6` and `0x00F8`).
+- Parity codes differ between families: 10IOAXX uses 1 for odd and 2 for even, R4D7G04 the opposite.
+  The family declares the mapping, so callers pass `Parity.ODD` / `Parity.EVEN`.
 - Changing baud rate or parity is stored immediately but takes effect only after a power cycle.
-- The factory reset (`0x00FB`) is available as a method but is not exposed by the integration.
+- The factory reset (`0x00FB`) is available as a method but is not exposed by the integration. On
+  R4D7G04 the documented frame targets 0xFF (not the standard broadcast 0), so the caller passes a
+  unit bound to that address to `async_factory_reset`.
 
 Device facts, the register map and the differences between firmware versions are documented in
-[the library documentation](https://github.com/sergeyastakhov/eletechsup-modbus-library/blob/main/docs/10ioaxx/DEVICE-FACTS.md).
+[the library documentation](https://github.com/sergeyastakhov/eletechsup-modbus-library/blob/main/docs/10ioaxx/DEVICE-FACTS.md)
+for 10IOAXX and in
+[the R4D7G04 facts](https://github.com/sergeyastakhov/eletechsup-modbus-library/blob/main/docs/r4d7g04/DEVICE-FACTS.md).
 The cross-family picture is in
 [the family overview](https://github.com/sergeyastakhov/eletechsup-modbus-library/blob/main/docs/FAMILIES.md).
 

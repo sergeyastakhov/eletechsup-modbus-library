@@ -1,4 +1,4 @@
-"""The device object: one Modbus unit over a mask-layout register map."""
+"""The device object: one Modbus unit over a family register map."""
 
 from __future__ import annotations
 
@@ -11,12 +11,14 @@ from .const import (
     BAUDRATE_CODES,
     BAUDRATES,
     FACTORY_RESET_VALUE,
+    HOLDING_FACTORY_RESET,
     MAX_AUTO_REPORT_SECONDS,
     Parity,
     RelationMode,
 )
 from .errors import (
     ChannelOutOfRangeError,
+    ResetUnitRequiredError,
     UnsupportedOperationError,
     UnsupportedValueError,
     ValueNotStoredError,
@@ -29,6 +31,8 @@ if TYPE_CHECKING:
 
     from modbus_connection import ModbusUnit
     from modbus_connection.model import Component, Raw, UpdateReport
+
+    from .profiles import AnalogChannel
 
 __all__ = ["EletechsupDevice", "SettingsSnapshot"]
 
@@ -53,10 +57,12 @@ class SettingsSnapshot:
     address: int | None
     baudrate: int | None
     parity: Parity | None
+    auto_report_ai_seconds: int | None = None
+    auto_report_di_seconds: int | None = None
 
 
 class EletechsupDevice(Device):
-    """A single Eletechsup module of the mask layout on the bus.
+    """A single Eletechsup module on the bus.
 
     The object never opens a connection: it runs on the Modbus unit it is
     given, so the transport stays with the caller. It also carries no register
@@ -64,9 +70,9 @@ class EletechsupDevice(Device):
     and how an output is written.
 
     Signal accessors name the signal kind (``digital_output``,
-    ``digital_input``) instead of a bare ``output``/``input``: the same family
-    grows analog channels, and a generic name would then read as if every
-    channel were a bit.
+    ``digital_input``, ``analog_input``) instead of a bare ``output``/``input``:
+    the same family grows analog channels, and a generic name would then read as
+    if every channel were a bit.
     """
 
     def __init__(
@@ -83,6 +89,8 @@ class EletechsupDevice(Device):
         self.layout = profile.family.layout(unit, profile, self._variant)
         self.state = self.layout.state_component()
         self.settings = self.layout.settings_component()
+        self.analog = self.layout.analog_component()
+        self.corrections = self.layout.corrections_component()
 
     @property
     def profile(self) -> DeviceProfile:
@@ -93,6 +101,11 @@ class EletechsupDevice(Device):
     def variant(self) -> str | None:
         """The hardware variant in use, if the family has any."""
         return self._variant
+
+    @property
+    def analog_channels(self) -> tuple[AnalogChannel, ...]:
+        """The analog channels the profile declares, in register order."""
+        return self._profile.analog_inputs
 
     async def async_update_state(self) -> None:
         """Read both masks.
@@ -112,6 +125,18 @@ class EletechsupDevice(Device):
         raised, so a failed verification never turns into "not stored".
         """
         _raise_failed(await self.async_poll(("settings",)))
+
+    async def async_update_analog(self) -> None:
+        """Read the analog inputs in one request."""
+        if self.analog is None:
+            raise UnsupportedOperationError(self._profile.model, "analog inputs")
+        _raise_failed(await self.async_poll(("analog",)))
+
+    async def async_update_corrections(self) -> None:
+        """Read the analog correction coefficients in one request."""
+        if self.corrections is None:
+            raise UnsupportedOperationError(self._profile.model, "analog corrections")
+        _raise_failed(await self.async_poll(("corrections",)))
 
     @property
     def digital_outputs_mask(self) -> int | None:
@@ -134,6 +159,19 @@ class EletechsupDevice(Device):
         self._check_input(channel)
         mask = self.digital_inputs_mask
         return None if mask is None else bool(mask >> channel & 1)
+
+    def analog_input(self, channel: int) -> float | None:
+        """Return the last known value of one analog channel, in its unit."""
+        self._check_analog(channel)
+        spec = self._profile.analog_inputs[channel]
+        raw = None if self.analog is None else _as_int(getattr(self.analog, spec.key, None))
+        return None if raw is None else spec.decode(raw)
+
+    def correction(self, channel: int) -> int | None:
+        """Return the last known correction coefficient of one analog channel."""
+        self._check_analog(channel)
+        key = self._profile.analog_inputs[channel].key
+        return None if self.corrections is None else _as_int(getattr(self.corrections, key, None))
 
     @property
     def relation(self) -> RelationMode | None:
@@ -173,6 +211,8 @@ class EletechsupDevice(Device):
             address=_as_int(_field(self.settings, "address")),
             baudrate=self.baudrate,
             parity=self.parity,
+            auto_report_ai_seconds=_as_int(_field(self.settings, "auto_report_ai")),
+            auto_report_di_seconds=_as_int(_field(self.settings, "auto_report_di")),
         )
 
     async def async_read_raw(self, names: Iterable[str] | None = None) -> Raw:
@@ -184,7 +224,7 @@ class EletechsupDevice(Device):
         """
         await self.async_ensure_setup()
         raw: Raw = {}
-        for name in names or ("state", "settings"):
+        for name in names or ("state", "settings", "analog", "corrections"):
             component = getattr(self, name)
             if component is None:
                 continue
@@ -235,9 +275,37 @@ class EletechsupDevice(Device):
         await self._write_settings("relation", int(mode))
 
     async def async_set_auto_report(self, seconds: int) -> None:
-        """Set the auto-report period and verify it."""
+        """Set the single auto-report period and verify it.
+
+        Families with separate analog and discrete periods use
+        ``async_set_auto_report_ai`` and ``async_set_auto_report_di`` instead;
+        this method refuses them by type.
+        """
         self._check_value("auto report", seconds, 0, MAX_AUTO_REPORT_SECONDS)
         await self._write_settings("auto_report", seconds)
+
+    async def async_set_auto_report_ai(self, seconds: int) -> None:
+        """Set the analog auto-report period and verify it."""
+        self._check_value("analog auto report", seconds, 0, MAX_AUTO_REPORT_SECONDS)
+        await self._write_settings("auto_report_ai", seconds, operation="analog auto report")
+
+    async def async_set_auto_report_di(self, seconds: int) -> None:
+        """Set the discrete-input auto-report period and verify it."""
+        self._check_value("discrete auto report", seconds, 0, MAX_AUTO_REPORT_SECONDS)
+        await self._write_settings("auto_report_di", seconds, operation="discrete auto report")
+
+    async def async_set_correction(self, channel: int, value: int) -> None:
+        """Write one analog correction coefficient and verify it."""
+        corrections = self._require_corrections("analog correction")
+        self._check_analog(channel)
+        self._check_value("correction", value, 0, 0xFFFF)
+        key = self._profile.analog_inputs[channel].key
+        await corrections.write(key, value)
+        await self.async_update_corrections()
+        stored = _as_int(getattr(corrections, key, None))
+        if stored != value:
+            label = f"correction {key}"
+            raise ValueNotStoredError(label, value, stored)
 
     async def async_set_return_time(self, milliseconds: int) -> None:
         """Set the answer delay and verify it.
@@ -248,21 +316,24 @@ class EletechsupDevice(Device):
         units = self._units_for_ms("return time", milliseconds)
         await self._write_settings("return_time", units)
 
-    async def async_write_bus_address(self, address: int) -> None:
-        """Write the bus address and verify the device kept it.
+    async def async_write_bus_address(self, address: int) -> int:
+        """Write the bus address and return it.
 
-        A family whose address is set by switches does not accept the write at all,
-        so the call is refused before a frame instead of failing the read-back.
+        A family whose address is set by switches does not accept the write at
+        all, so the call is refused before a frame. A family whose address
+        applies immediately cannot be verified through the same unit: the device
+        already answers on the new address, so the caller must rebuild the unit.
         """
-        if not self._profile.family.address_writable:
+        family = self._profile.family
+        if not family.address_writable:
             raise UnsupportedOperationError(self._profile.model, "bus address write")
-        self._check_value(
-            "bus address",
-            address,
-            self._profile.family.min_address,
-            self._profile.family.max_address,
-        )
+        self._check_value("bus address", address, family.min_address, family.max_address)
+        if family.address_applies_immediately:
+            settings = self._require_settings("bus address write")
+            await settings.write("address", address)
+            return address
         await self._write_settings("address", address, label="bus_address")
+        return address
 
     async def async_write_link_settings(
         self,
@@ -303,21 +374,38 @@ class EletechsupDevice(Device):
         if parity_code is not None and stored_parity != parity_code:
             raise ValueNotStoredError("parity code", parity_code, stored_parity)
 
-    async def async_factory_reset(self) -> None:
+    async def async_factory_reset(self, *, reset_unit: ModbusUnit | None = None) -> None:
         """Reset the device to factory defaults.
 
         The reset is written once and not verified: after it the device changes
         speed, parity, address and return time, so a read-back would fail for
-        reasons that are not an error. The device goes silent for about half a
-        second and comes back at 9600 baud, parity none, address 1, factory
-        defaults in every settings register.
-        """
-        settings = self._require_settings("factory reset")
-        await settings.write("factory_reset", FACTORY_RESET_VALUE)
+        reasons that are not an error.
 
-    async def _write_settings(self, field: str, value: int, *, label: str | None = None) -> None:
+        A family may document the reset frame as targeting a special unit id
+        instead of the device address (R4D7G04 documents 0xFF, which is not the
+        standard Modbus broadcast 0). Such a family declares ``reset_unit_id``;
+        the caller passes a unit bound to that address for this one call, for
+        example a temporary unit the integration creates on demand.
+        """
+        if self._profile.family.reset_unit_id is None:
+            settings = self._require_settings("factory reset")
+            await settings.write("factory_reset", FACTORY_RESET_VALUE)
+            return
+        if reset_unit is None:
+            unit_id = self._profile.family.reset_unit_id
+            raise ResetUnitRequiredError(self._profile.model, unit_id)
+        await reset_unit.write_register(HOLDING_FACTORY_RESET, FACTORY_RESET_VALUE)
+
+    async def _write_settings(
+        self,
+        field: str,
+        value: int,
+        *,
+        label: str | None = None,
+        operation: str | None = None,
+    ) -> None:
         """Write a settings field, then read the block back and compare."""
-        settings = self._require_settings(field)
+        settings = self._require_field(field, operation or field)
         await settings.write(field, value)
         await self.async_update_settings()
         stored = _as_int(getattr(settings, field, None))
@@ -329,6 +417,19 @@ class EletechsupDevice(Device):
         if self.settings is None:
             raise UnsupportedOperationError(self._profile.model, operation)
         return self.settings
+
+    def _require_field(self, field: str, operation: str) -> Component:
+        """Return the settings component when it carries the requested field."""
+        settings = self._require_settings(operation)
+        if not hasattr(settings, field):
+            raise UnsupportedOperationError(self._profile.model, operation)
+        return settings
+
+    def _require_corrections(self, operation: str) -> Component:
+        """Return the correction component, or refuse an operation the model lacks."""
+        if self.corrections is None:
+            raise UnsupportedOperationError(self._profile.model, operation)
+        return self.corrections
 
     @property
     def _parity_names(self) -> dict[int, str]:
@@ -363,6 +464,11 @@ class EletechsupDevice(Device):
     def _check_input(self, channel: int) -> None:
         if not 0 <= channel < self._profile.digital_inputs:
             raise ChannelOutOfRangeError(channel, self._profile.digital_inputs)
+
+    def _check_analog(self, channel: int) -> None:
+        limit = len(self._profile.analog_inputs)
+        if not 0 <= channel < limit:
+            raise ChannelOutOfRangeError(channel, limit)
 
     @staticmethod
     def _check_value(field: str, value: int, minimum: int, maximum: int) -> None:

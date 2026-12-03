@@ -59,6 +59,19 @@ class UnsupportedOperationError(EletechsupError):
         self.operation = operation
 
 
+class ResetUnitRequiredError(EletechsupError):
+    """A factory reset needs a unit bound to a family-specific address."""
+
+    def __init__(self, model: str, unit_id: int) -> None:
+        """Name the model and the address the reset frame must target."""
+        super().__init__(
+            f"{model} factory reset needs a reset unit bound to address 0x{unit_id:02X}; "
+            "pass it as reset_unit"
+        )
+        self.model = model
+        self.unit_id = unit_id
+
+
 class ChannelOutOfRangeError(EletechsupError):
     """A channel number does not exist on this model."""
 

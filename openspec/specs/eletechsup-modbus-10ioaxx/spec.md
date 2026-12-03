@@ -1,4 +1,4 @@
-# eletechsup-modbus-registers Specification
+# eletechsup-modbus-10ioaxx Specification
 
 ## Purpose
 

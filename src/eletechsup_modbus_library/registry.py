@@ -6,11 +6,14 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING, Final
 
 from .errors import UnknownFamilyError, UnknownModelError
-from .families import FAMILY_10IOAXX, DeviceFamily
-from .profiles import DeviceProfile
+from .families.family_10ioaxx import PROFILES as PROFILES_10IOAXX
+from .families.family_r4d7g04 import PROFILES as PROFILES_R4D7G04
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
+
+    from .families import DeviceFamily
+    from .profiles import DeviceProfile
 
 
 def build_registry(profiles: Iterable[DeviceProfile]) -> Mapping[str, DeviceProfile]:
@@ -35,16 +38,9 @@ def build_registry(profiles: Iterable[DeviceProfile]) -> Mapping[str, DeviceProf
     return MappingProxyType(registry)
 
 
-_BUILTIN_PROFILES: Final[tuple[DeviceProfile, ...]] = tuple(
-    DeviceProfile(
-        family=FAMILY_10IOAXX,
-        model=f"10IOA{channels:02d}",
-        name=f"10IOA{channels:02d} {channels}-in / {channels}-out RS485 IO controller",
-        digital_inputs=channels,
-        digital_outputs=channels,
-        product_ids=(1000 + channels,),
-    )
-    for channels in (1, 2, 4, 8, 12)
+_BUILTIN_PROFILES: Final[tuple[DeviceProfile, ...]] = (
+    *PROFILES_10IOAXX,
+    *PROFILES_R4D7G04,
 )
 
 PROFILES: Final[Mapping[str, DeviceProfile]] = build_registry(_BUILTIN_PROFILES)

@@ -6,7 +6,7 @@ from typing import Any
 
 from modbus_connection.model import Component, raw_register
 
-from .const import (
+from eletechsup_modbus_library.const import (
     HOLDING_ADDRESS,
     HOLDING_AUTO_REPORT,
     HOLDING_BAUDRATE,
@@ -72,7 +72,7 @@ def _output_mask(value: Any) -> int:
     return _word(value, minimum=0, maximum=WORD_MAX)
 
 
-class State(Component):
+class IOAXXState(Component):
     """Input and output masks: two single-register reads."""
 
     register_ranges = (
@@ -84,7 +84,7 @@ class State(Component):
     inputs = raw_register(HOLDING_INPUTS)
 
 
-class Settings(Component):
+class IOAXXSettings(Component):
     """The settings block 0x00F7-0x00FF, read as one request."""
 
     register_ranges = (
@@ -101,7 +101,7 @@ class Settings(Component):
     parity_code = raw_register(HOLDING_PARITY, writable=_parity_code)
 
 
-class OutputMask(Component):
+class IOAXXOutputMask(Component):
     """The output mask written as a whole word instead of one coil."""
 
     register_ranges = ((HOLDING_OUTPUTS, HOLDING_OUTPUTS),)
@@ -109,4 +109,4 @@ class OutputMask(Component):
     mask = raw_register(HOLDING_OUTPUTS, writable=_output_mask)
 
 
-__all__ = ["OutputMask", "Settings", "State"]
+__all__ = ["IOAXXOutputMask", "IOAXXSettings", "IOAXXState"]

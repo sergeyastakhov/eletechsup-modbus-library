@@ -9,8 +9,10 @@ from support import synthetic_family, synthetic_profile
 
 from eletechsup_modbus_library import (
     BAUDRATES,
+    FAMILY_R4D7G04,
     PROFILES,
     CorrectionKind,
+    IOAXXLayout,
     UnknownFamilyError,
     UnknownLayoutError,
     UnknownModelError,
@@ -24,7 +26,8 @@ from eletechsup_modbus_library import (
     profiles_for_family,
     require_profile,
 )
-from eletechsup_modbus_library.layouts import Layout, MaskRegistersLayout
+from eletechsup_modbus_library.families.family_r4d7g04 import R4D7G04Layout
+from eletechsup_modbus_library.layouts import Layout
 from eletechsup_modbus_library.profiles import AnalogChannel, ensure_variant
 
 
@@ -48,13 +51,13 @@ class _PendingLayout(Layout):
         raise NotImplementedError
 
 
-MODELS = ["10IOA01", "10IOA02", "10IOA04", "10IOA08", "10IOA12"]
+MODELS = ["10IOA01", "10IOA02", "10IOA04", "10IOA08", "10IOA12", "R4D7G04"]
 
 
-def test_builtin_registry_holds_five_models() -> None:
-    """The family ships five profiles, one per base model."""
+def test_builtin_registry_holds_both_families() -> None:
+    """The library ships the 10IOAXX models and the R4D7G04 model."""
     assert sorted(PROFILES) == MODELS
-    assert families() == ("10ioaxx",)
+    assert families() == ("10ioaxx", "r4d7g04")
 
 
 @pytest.mark.parametrize(("model", "channels"), [("10IOA01", 1), ("10IOA12", 12)])
@@ -66,9 +69,13 @@ def test_profile_counts_match_model_name(model: str, channels: int) -> None:
 
 
 def test_profiles_use_their_family_layout() -> None:
-    """Every 10IOAXX profile is read through the mask layout of its family."""
-    assert {profile.family.layout for profile in PROFILES.values()} == {MaskRegistersLayout}
-    assert {profile.family.key for profile in PROFILES.values()} == {"10ioaxx"}
+    """Every profile is read through the mask layout of its own family."""
+    ten = [profile for profile in PROFILES.values() if profile.family.key == "10ioaxx"]
+    r4d7 = [profile for profile in PROFILES.values() if profile.family.key == "r4d7g04"]
+    assert {profile.family.layout for profile in ten} == {IOAXXLayout}
+    assert {profile.family.layout for profile in r4d7} == {R4D7G04Layout}
+    assert {profile.family.key for profile in ten} == {"10ioaxx"}
+    assert {profile.family.key for profile in r4d7} == {"r4d7g04"}
 
 
 def test_family_lookup_works_before_a_model() -> None:
@@ -175,7 +182,7 @@ def test_a_profile_without_a_family_is_rejected() -> None:
 def test_a_profile_cannot_declare_family_properties() -> None:
     """A family fact has one home; a profile cannot carry its own copy."""
     with pytest.raises(TypeError, match="layout"):
-        synthetic_profile(layout=MaskRegistersLayout)
+        synthetic_profile(layout=IOAXXLayout)
 
 
 @pytest.mark.parametrize(
@@ -205,7 +212,8 @@ def test_invalid_profiles_are_rejected(kwargs: dict[str, object]) -> None:
         pytest.param({"baudrates": ()}, id="empty-rate-set"),
         pytest.param({"baudrates": (9600, 9601)}, id="rate-not-in-the-code-table"),
         pytest.param({"min_address": 0}, id="address-below-one"),
-        pytest.param({"max_address": 248}, id="address-above-the-byte"),
+        pytest.param({"max_address": 249}, id="address-above-the-documented-byte"),
+        pytest.param({"reset_unit_id": 256}, id="reset-unit-above-the-byte"),
         pytest.param({"min_address": 20, "max_address": 10}, id="reversed-range"),
     ],
 )
@@ -213,7 +221,7 @@ def test_invalid_families_are_rejected(kwargs: dict[str, object]) -> None:
     """A family the library cannot serve is rejected at construction."""
     match = (
         r"is not a Layout subclass|must define|must be positive"
-        r"|return-time limit|baud rate|address range"
+        r"|return-time limit|baud rate|address range|reset unit"
     )
     with pytest.raises((ValueError, UnknownLayoutError), match=match):
         synthetic_family(**kwargs)
@@ -287,15 +295,15 @@ def test_foreign_profile_does_not_change_builtin_reading() -> None:
 
 def test_mask_layout_builds_the_mask_components(mock_modbus_unit) -> None:
     """The layout, not the device, decides which components exist."""
-    layout = MaskRegistersLayout(mock_modbus_unit, require_profile("10IOA04"))
-    assert layout.state_component().__class__.__name__ == "State"
-    assert layout.settings_component().__class__.__name__ == "Settings"
+    layout = IOAXXLayout(mock_modbus_unit, require_profile("10IOA04"))
+    assert layout.state_component().__class__.__name__ == "IOAXXState"
+    assert layout.settings_component().__class__.__name__ == "IOAXXSettings"
 
 
 def test_mask_layout_skips_the_settings_block(mock_modbus_unit) -> None:
     """A family without the service block gets no settings component."""
     profile = synthetic_profile(family=synthetic_family(has_service_block=False), model="X1")
-    layout = MaskRegistersLayout(mock_modbus_unit, profile)
+    layout = IOAXXLayout(mock_modbus_unit, profile)
     assert layout.settings_component() is None
 
 
@@ -309,3 +317,76 @@ def test_a_family_can_narrow_its_rate_set() -> None:
     narrow = synthetic_family(key="n43vd04", baudrates=(1200, 9600, 19200))
 
     assert narrow.baudrates == (1200, 9600, 19200)
+
+
+def test_analog_channel_identity_is_the_terminal() -> None:
+    """Two voltage inputs of the same range stay two channels, keyed by terminal."""
+    profile = require_profile("R4D7G04")
+    v1, v2 = profile.analog_inputs[1], profile.analog_inputs[2]
+
+    assert (v1.key, v2.key) == ("v1", "v2")
+    assert (v1.terminal, v2.terminal) == ("V1", "V2")
+    assert (v1.quantity, v2.quantity) == ("voltage", "voltage")
+    assert (v1.maximum, v2.maximum) == (10, 24)
+    assert v1.decode(1194) == pytest.approx(11.94)
+
+
+def test_profile_without_product_id_is_allowed_when_the_family_has_none() -> None:
+    """R4D7G04 has no Product ID register, so its profile declares no IDs."""
+    profile = require_profile("R4D7G04")
+
+    assert profile.product_ids == ()
+    assert profile.family.has_product_id is False
+
+
+@pytest.mark.parametrize(
+    ("channel", "match"),
+    [
+        (
+            AnalogChannel(quantity="voltage", unit="V", scale=0.01, terminal="V1"),
+            "key is required",
+        ),
+        (
+            AnalogChannel(quantity="voltage", unit="V", scale=0.01, key="v1"),
+            "terminal is required",
+        ),
+    ],
+)
+def test_analog_channel_needs_a_key_and_a_terminal(channel: AnalogChannel, match: str) -> None:
+    """A channel without an identity would be unreachable or ambiguous."""
+    with pytest.raises(ValueError, match=match):
+        synthetic_profile(analog_inputs=(channel,))
+
+
+def test_duplicate_analog_keys_are_rejected() -> None:
+    """Two channels with one key would read the same register."""
+    first = AnalogChannel(quantity="voltage", unit="V", scale=0.01, key="v1", terminal="V1")
+    second = AnalogChannel(quantity="voltage", unit="V", scale=0.01, key="v1", terminal="V2")
+    with pytest.raises(ValueError, match="duplicate analog channel key"):
+        synthetic_profile(analog_inputs=(first, second))
+
+
+def test_duplicate_analog_terminals_are_rejected() -> None:
+    """Two channels cannot claim the same terminal."""
+    first = AnalogChannel(quantity="voltage", unit="V", scale=0.01, key="v1", terminal="V1")
+    second = AnalogChannel(quantity="voltage", unit="V", scale=0.01, key="v2", terminal="V1")
+    with pytest.raises(ValueError, match="duplicate analog channel terminal"):
+        synthetic_profile(analog_inputs=(first, second))
+
+
+def test_profile_with_an_id_is_rejected_for_a_family_without_the_register() -> None:
+    """A family without the register cannot carry an ID that would never be read."""
+    with pytest.raises(ValueError, match="must not declare"):
+        synthetic_profile(family=FAMILY_R4D7G04, model="R4D7G04X", product_ids=(1,))
+
+
+def test_profile_without_an_id_is_rejected_for_a_family_with_the_register() -> None:
+    """A family that reports a Product ID needs at least one profile value."""
+    with pytest.raises(ValueError, match="required"):
+        synthetic_profile(product_ids=())
+
+
+def test_zero_product_id_is_rejected() -> None:
+    """Zero means the register did not answer, so it is not a model."""
+    with pytest.raises(ValueError, match="did not answer"):
+        synthetic_profile(product_ids=(0,))

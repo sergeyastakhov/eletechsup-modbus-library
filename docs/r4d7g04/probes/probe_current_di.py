@@ -19,8 +19,8 @@ import time
 
 from probe import Link
 
-sys.path.insert(0, r"D:\AI\HomeAssistantDev\.agents\skills\rigol-bench\scripts")
-from rigol_scpi import Dp832  # noqa: E402
+sys.path.insert(0, r"D:\AI\HomeAssistantDev\.agents\skills\lab-bench\scripts")
+from drivers.dp800 import Dp800  # noqa: E402
 
 
 def read_all(link: Link, unit: int) -> tuple[list[int], int, int]:
@@ -40,7 +40,7 @@ def main() -> None:
     link = Link(args.port)
     unit = args.unit
     try:
-        with Dp832("192.168.1.90") as psu:
+        with Dp800("192.168.1.90", "DP832") as psu:
             try:
                 for channel in (2, 3):
                     psu.set_voltage(channel, 0.0)

@@ -14,13 +14,13 @@ import time
 
 from probe import Link
 
-sys.path.insert(0, r"D:\AI\HomeAssistantDev\.agents\skills\rigol-bench\scripts")
-from rigol_scpi import Dp832  # noqa: E402
+sys.path.insert(0, r"D:\AI\HomeAssistantDev\.agents\skills\lab-bench\scripts")
+from drivers.dp800 import Dp800  # noqa: E402
 
 PSU = "192.168.1.90"
 
 
-def power_cycle(psu: Dp832) -> None:
+def power_cycle(psu: Dp800) -> None:
     psu.output(1, False)
     time.sleep(3.0)
     psu.set_voltage(1, 24.0)
@@ -44,7 +44,7 @@ def find(baud: int = 9600, parity: str = "N") -> tuple[int, Link] | tuple[None, 
 
 
 def main() -> None:
-    with Dp832(PSU) as psu:
+    with Dp800(PSU, "DP832") as psu:
         psu.set_voltage(1, 24.0)
         psu.set_current(1, 0.5)
         psu.output(1, True)

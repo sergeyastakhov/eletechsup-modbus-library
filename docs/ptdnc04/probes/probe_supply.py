@@ -13,8 +13,8 @@ import time
 
 from probe import Link, signed
 
-sys.path.insert(0, r"D:\AI\HomeAssistantDev\.agents\skills\rigol-bench\scripts")
-from rigol_scpi import Dp832  # noqa: E402
+sys.path.insert(0, r"D:\AI\HomeAssistantDev\.agents\skills\lab-bench\scripts")
+from drivers.dp800 import Dp800  # noqa: E402
 
 PSU = "192.168.1.90"
 VOLTAGES = (6.0, 8.0, 10.0, 12.0, 15.0, 18.0, 20.0, 24.0, 25.0)
@@ -28,7 +28,7 @@ def read_ch3(link: Link) -> tuple[list[int], list[int]]:
 
 def main() -> None:
     port = sys.argv[1] if len(sys.argv) > 1 else "COM6"
-    with Dp832(PSU) as psu:
+    with Dp800(PSU, "DP832") as psu:
         psu.set_current(1, 0.1)
         psu.set_voltage(1, 12.0)
         psu.output(1, True)

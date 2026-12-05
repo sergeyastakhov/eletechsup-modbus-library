@@ -9,11 +9,14 @@ from typing import TYPE_CHECKING
 from eletechsup_modbus_library.const import (
     BAUDRATES,
     DEFAULT_PARITY_CODES,
+    MAX_BAUDRATE_CODE,
     MAX_MODBUS_ADDRESS,
+    MAX_REGISTER_VALUE,
     MAX_RETURN_TIME_LIMIT,
     MAX_RETURN_TIME_STEPS,
     MAX_UNIT_ID,
     CorrectionKind,
+    ResetStyle,
 )
 from eletechsup_modbus_library.errors import UnknownLayoutError
 from eletechsup_modbus_library.layouts import Layout
@@ -40,6 +43,7 @@ class DeviceFamily:
     min_address: int
     max_address: int
     baudrates: tuple[int, ...] = tuple(BAUDRATES.values())
+    baudrate_codes: Mapping[int, int] | None = None
     parity_codes: Mapping[str, int] = field(
         default_factory=lambda: MappingProxyType(dict(DEFAULT_PARITY_CODES))
     )
@@ -51,14 +55,17 @@ class DeviceFamily:
     has_service_block: bool = True
     has_product_id: bool = True
     reset_unit_id: int | None = None
+    reset_style: ResetStyle = ResetStyle.FRAME
+    reset_code: int | None = None
     correction: CorrectionKind | None = None
+    correction_readback: bool = True
 
     def __post_init__(self) -> None:
         """Reject a family the library cannot serve."""
         if not isinstance(self.layout, type) or not issubclass(self.layout, Layout):
             raise UnknownLayoutError(self.layout)
-        if set(self.parity_codes) != {"N", "O", "E"}:
-            message = f"{self.key}: parity codes must define N, O and E"
+        if self.parity_codes and set(self.parity_codes) != {"N", "O", "E"}:
+            message = f"{self.key}: parity codes must define N, O and E, or be empty"
             raise ValueError(message)
         if self.bus_delay_step_ms <= 0:
             message = f"{self.key}: return-time step must be positive"
@@ -69,19 +76,44 @@ class DeviceFamily:
                 f"is outside 1..{MAX_RETURN_TIME_LIMIT} steps"
             )
             raise ValueError(message)
-        if not self.baudrates:
-            message = f"{self.key}: at least one baud rate is required"
-            raise ValueError(message)
-        unknown = sorted(set(self.baudrates) - set(BAUDRATES.values()))
-        if unknown:
-            message = f"{self.key}: baud rates outside the code table: {unknown}"
-            raise ValueError(message)
+        _validate_baudrates(self)
         if not 1 <= self.min_address <= self.max_address <= MAX_MODBUS_ADDRESS:
             message = (
                 f"{self.key}: address range {self.min_address}..{self.max_address} "
                 f"is outside 1..{MAX_MODBUS_ADDRESS}"
             )
             raise ValueError(message)
-        if self.reset_unit_id is not None and not 0 <= self.reset_unit_id <= MAX_UNIT_ID:
-            message = f"{self.key}: reset unit id {self.reset_unit_id} is outside 0..{MAX_UNIT_ID}"
+        _validate_reset(self)
+
+
+def _validate_baudrates(family: DeviceFamily) -> None:
+    """Reject an empty or inconsistent baud-rate description."""
+    if not family.baudrates:
+        message = f"{family.key}: at least one baud rate is required"
+        raise ValueError(message)
+    unknown = sorted(set(family.baudrates) - set(BAUDRATES.values()))
+    if unknown:
+        message = f"{family.key}: baud rates outside the code table: {unknown}"
+        raise ValueError(message)
+    if family.baudrate_codes is None:
+        return
+    if not set(family.baudrate_codes).issubset(set(family.baudrates)):
+        message = f"{family.key}: baudrate codes name a rate outside the set"
+        raise ValueError(message)
+    if any(not 0 <= code <= MAX_BAUDRATE_CODE for code in family.baudrate_codes.values()):
+        message = f"{family.key}: baudrate codes must be 0..{MAX_BAUDRATE_CODE}"
+        raise ValueError(message)
+
+
+def _validate_reset(family: DeviceFamily) -> None:
+    """Reject a reset description that cannot produce a frame."""
+    if family.reset_unit_id is not None and not 0 <= family.reset_unit_id <= MAX_UNIT_ID:
+        message = f"{family.key}: reset unit id {family.reset_unit_id} is outside 0..{MAX_UNIT_ID}"
+        raise ValueError(message)
+    if family.reset_style is ResetStyle.SPEED_CODE:
+        if family.reset_code is None or not 0 <= family.reset_code <= MAX_REGISTER_VALUE:
+            message = f"{family.key}: a speed-code reset needs a reset code"
             raise ValueError(message)
+    elif family.reset_code is not None:
+        message = f"{family.key}: a reset code is only valid for a speed-code reset"
+        raise ValueError(message)

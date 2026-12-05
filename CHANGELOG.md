@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.6.0 - 2026-12-05
+
+Temperature readers arrive: PT21A01/PT22B01, PTDNC04 and PTA9B01 with its unmarked clone. They reuse
+the family/profile model: temperature and resistance are analog channels, and calibration is written
+without a read-back where the device cannot confirm it.
+
+- `PT21A01` / `PT22B01`: one PT100 channel, settings `0x00F9`–`0x00FF`, absolute write-only
+  corrections, address 1–254 applied immediately, reset frame on 0xFF or the module address (code 8
+  in the speed register resets too).
+- `PTDNC04`: four PT100/PT1000 channels, settings `0x00F3`–`0x00FF`, `0x00F5` selects 0,1 or 0,01 °C,
+  absolute write-only corrections, address 1–247; reset by `0xFB` on the module/`0xFF`, code 8 in
+  `0x00FE` or RES clears settings and corrections.
+- `PTA9B01`: compact `0x0000`–`0x0006` map, no service block, no parity or return-time register,
+  absolute write-only corrections; code 5 in `0x0003` clears settings and corrections after a power
+  cycle, while code 5 on `0xFF` does not reset.
+- `PTA9B01 clone`: same map, but corrections are offsets and code 5 selects 115200 instead of resetting;
+  codes 6–16 are ignored and the clone has no software reset.
+- **Breaking:** `MAX_MODBUS_ADDRESS` is now 254 (PT21A01 documents 1–254). Existing families keep their
+  narrower ranges: 10IOAXX 1–63, R4D7G04 1–248, PTDNC04/PTA9B01 1–247.
+- `CorrectionKind.OFFSET` and `DeviceFamily.correction_readback`: a write-only correction sends one
+  frame and is not checked by reading the register back. Repeated writes accumulate in the device's
+  multi-point calibration; the library stores no points.
+- `DeviceFamily` gains `reset_style` (`FRAME`/`SPEED_CODE`/`NONE`) and `reset_code`; an empty
+  `parity_codes` map means the family has no parity register.
+- `AnalogChannel` gains `scale_setting`/`scale_values`, so a channel can take its scale from a settings
+  register; the device passes the current value when decoding.
+- `EletechsupDevice` exposes temperature/resistance through the existing analog API and refuses parity,
+  return time or reset operations the family does not have.
+- Documentation: live-check facts, research logs, images and probes for `pt21a01`, `ptdnc04`, `pta9b01`.
+- No dependency changes: the `modbus-connection` floor stays 4.12.4.
+
 ## 0.5.0 - 2026-12-03
 
 The second family, R4D7G04, adds analog inputs and corrections, and the family code moves into

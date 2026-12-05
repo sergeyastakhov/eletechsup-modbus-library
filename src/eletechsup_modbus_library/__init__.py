@@ -31,6 +31,7 @@ from .const import (
     CorrectionKind,
     Parity,
     RelationMode,
+    ResetStyle,
 )
 from .device import EletechsupDevice, SettingsSnapshot
 from .errors import (
@@ -46,7 +47,15 @@ from .errors import (
     ValueNotStoredError,
     ValueOutOfRangeError,
 )
-from .families import FAMILY_10IOAXX, FAMILY_R4D7G04, DeviceFamily
+from .families import (
+    FAMILY_10IOAXX,
+    FAMILY_PT21A01,
+    FAMILY_PTA9B01,
+    FAMILY_PTA9B01_CLONE,
+    FAMILY_PTDNC04,
+    FAMILY_R4D7G04,
+    DeviceFamily,
+)
 from .families.family_10ioaxx import IOAXXLayout
 from .layouts import Layout
 from .profiles import AnalogChannel, DeviceProfile
@@ -62,7 +71,7 @@ from .registry import (
     require_profile,
 )
 
-__version__: Final = "0.5.0"
+__version__: Final = "0.6.0"
 
 __all__ = [
     "BAUDRATES",
@@ -70,6 +79,10 @@ __all__ = [
     "COIL_OUTPUT_START",
     "DEFAULT_PARITY_CODES",
     "FAMILY_10IOAXX",
+    "FAMILY_PT21A01",
+    "FAMILY_PTA9B01",
+    "FAMILY_PTA9B01_CLONE",
+    "FAMILY_PTDNC04",
     "FAMILY_R4D7G04",
     "HOLDING_ADDRESS",
     "HOLDING_AUTO_REPORT",
@@ -102,6 +115,7 @@ __all__ = [
     "Layout",
     "Parity",
     "RelationMode",
+    "ResetStyle",
     "ResetUnitRequiredError",
     "SettingsSnapshot",
     "UnknownFamilyError",

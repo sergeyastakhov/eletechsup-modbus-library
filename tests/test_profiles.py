@@ -51,13 +51,32 @@ class _PendingLayout(Layout):
         raise NotImplementedError
 
 
-MODELS = ["10IOA01", "10IOA02", "10IOA04", "10IOA08", "10IOA12", "R4D7G04"]
+MODELS = [
+    "10IOA01",
+    "10IOA02",
+    "10IOA04",
+    "10IOA08",
+    "10IOA12",
+    "PT21A01",
+    "PT22B01",
+    "PTA9B01",
+    "PTA9B01 clone",
+    "PTDNC04",
+    "R4D7G04",
+]
 
 
-def test_builtin_registry_holds_both_families() -> None:
-    """The library ships the 10IOAXX models and the R4D7G04 model."""
+def test_builtin_registry_holds_all_families() -> None:
+    """The library ships every supported model and family."""
     assert sorted(PROFILES) == MODELS
-    assert families() == ("10ioaxx", "r4d7g04")
+    assert families() == (
+        "10ioaxx",
+        "pt21a01",
+        "pta9b01",
+        "pta9b01_clone",
+        "ptdnc04",
+        "r4d7g04",
+    )
 
 
 @pytest.mark.parametrize(("model", "channels"), [("10IOA01", 1), ("10IOA12", 12)])
@@ -212,7 +231,7 @@ def test_invalid_profiles_are_rejected(kwargs: dict[str, object]) -> None:
         pytest.param({"baudrates": ()}, id="empty-rate-set"),
         pytest.param({"baudrates": (9600, 9601)}, id="rate-not-in-the-code-table"),
         pytest.param({"min_address": 0}, id="address-below-one"),
-        pytest.param({"max_address": 249}, id="address-above-the-documented-byte"),
+        pytest.param({"max_address": 255}, id="address-above-the-documented-byte"),
         pytest.param({"reset_unit_id": 256}, id="reset-unit-above-the-byte"),
         pytest.param({"min_address": 20, "max_address": 10}, id="reversed-range"),
     ],

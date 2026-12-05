@@ -24,10 +24,9 @@ HOLDING_PARITY: Final = 0x00FF
 
 COIL_OUTPUT_START: Final = 0x0000
 
-#: The highest address the documentation of a supported device declares. The
-#: Modbus specification stops at 247, but R4D7G04 documents 248 and accepts it;
-#: staying inside the specification is the caller's choice, not the library's.
-MAX_MODBUS_ADDRESS: Final = 248
+#: The highest address a supported device declares. PT21A01 documents 1-254;
+#: R4D7G04 documents 248. A family still declares its own narrower range.
+MAX_MODBUS_ADDRESS: Final = 254
 
 #: A unit id is one byte. 0 is the standard broadcast; 0xFF is reserved by the
 #: specification and used by some devices as a special reset address.
@@ -43,6 +42,7 @@ MAX_RETURN_TIME_MS: Final = MAX_RETURN_TIME_STEPS
 #: A wider register than one byte is possible, so a family may declare more steps.
 MAX_RETURN_TIME_LIMIT: Final = 0xFFFF
 FACTORY_RESET_VALUE: Final = 0
+MAX_REGISTER_VALUE: Final = 0xFFFF
 SIGN_BIT: Final = 0x8000
 WORD_MODULUS: Final = 0x10000
 
@@ -68,6 +68,20 @@ class CorrectionKind(StrEnum):
     #: 11.60 V to 12.00 V the caller writes 1200. Such registers are usually write-only,
     #: so a write cannot be confirmed by reading it back.
     ABSOLUTE = "absolute"
+    #: The device adds the written value to the reading: 1200 adds 120.0 in the
+    #: register's unit. The correction is independent per measured quantity.
+    OFFSET = "offset"
+
+
+class ResetStyle(StrEnum):
+    """How a family performs a software factory reset."""
+
+    #: Write ``FACTORY_RESET_VALUE`` to ``0x00FB`` on the family's reset unit.
+    FRAME = "frame"
+    #: Write a reset code to the speed register (PTA9B01 uses 5 in ``0x0003``).
+    SPEED_CODE = "speed_code"
+    #: The family has no software reset; only a hardware action can reset it.
+    NONE = "none"
 
 
 class Parity(IntEnum):
@@ -89,5 +103,6 @@ BAUDRATES: Final[dict[int, int]] = {
     7: 115200,
 }
 BAUDRATE_CODES: Final[dict[int, int]] = {rate: code for code, rate in BAUDRATES.items()}
+MAX_BAUDRATE_CODE: Final = 7
 
 DEFAULT_PARITY_CODES: Final[dict[str, int]] = {"N": 0, "O": 1, "E": 2}

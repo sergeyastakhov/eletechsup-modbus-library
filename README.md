@@ -3,9 +3,10 @@
 Async Modbus RTU protocol library for Eletechsup modules. It owns the register map, the value
 decoding and the write rules; it does not own the transport and does not depend on Home Assistant.
 
-Two families are supported: **10IOAXX** — industrial IO modules with N opto-isolated inputs and N
-relays on RS485 — and **R4D7G04** — four relays, two discrete inputs and three analog inputs
-(current, 0–10 V, 0–24 V). A family is described once: the register-map layout, the link parameters,
+Six families are supported: **10IOAXX** — industrial IO modules with N opto-isolated inputs and N
+relays on RS485 — **R4D7G04** — four relays, two discrete inputs and three analog inputs (current,
+0–10 V, 0–24 V) — and the temperature readers **PT21A01/PT22B01**, **PTDNC04**, **PTA9B01** and its
+unmarked clone. A family is described once: the register-map layout, the link parameters,
 the correction kind and the service block live in a `DeviceFamily`, while each model's profile points
 at it and declares only what differs — channel counts, product IDs, analog channels and hardware
 variants. A caller that builds a form before reading a device asks `family_for("r4d7g04")` for the
@@ -66,6 +67,20 @@ reset_unit = connection.for_unit(0xFF)  # the caller owns the connection
 await device.async_factory_reset(reset_unit=reset_unit)
 ```
 
+The temperature readers expose temperature and resistance as analog channels. Corrections are
+absolute for PT21A01/PTDNC04/PTA9B01, offset for the clone, and are written without read-back:
+
+```python
+from eletechsup_modbus_library import EletechsupDevice, require_profile
+
+device = EletechsupDevice(unit, require_profile("PTDNC04"))
+await device.async_update_settings()  # reads 0x00F3-0x00FF, including resolution
+await device.async_update_analog()
+temperature = device.analog_input(0)  # t0, in °C; 0x00F5=1 selects 0.01 °C
+resistance = device.analog_input(1)  # r0, in Ω
+await device.async_set_correction(0, 1000)  # one calibration point
+```
+
 The factory reset of this family is documented as `FF 06 00 FB 00 00`; 0xFF is the address that
 frame targets, not the standard Modbus broadcast (0). `family_for("r4d7g04").reset_unit_id` tells the
 caller which address to bind. The caller passes a unit bound to that address for the one call — for
@@ -84,7 +99,9 @@ device therefore never hides the state that was read successfully.
 Writing is verified. Every settings write is followed by a read-back, and a device that acknowledges
 a write but keeps another value raises `ValueNotStoredError` instead of pretending success. The only
 exception is the factory reset: after it the device changes speed, parity and address, so a read-back
-would fail for reasons that are not an error.
+would fail for reasons that are not an error. Corrections on PT21A01, PTDNC04, PTA9B01 and its clone
+are write-only: when `family.correction_readback` is false, `async_set_correction()` sends one frame
+and does not read it back.
 
 ## Supported devices
 
@@ -96,6 +113,17 @@ would fail for reasons that are not an error.
 | 10IOA08 | 8 | 8 | — | 1008 |
 | 10IOA12 | 12 | 12 | — | 1012 |
 | R4D7G04 | 2 | 4 | I1 (0–20 mA), V1 (0–10 V), V2 (0–24 V) | — |
+
+| Temperature reader | Channels | Values | Corrections |
+|---|---|---|---|
+| PT21A01 / PT22B01 | 1 × PT100 | temperature, resistance | absolute, write-only |
+| PTDNC04 | 4 × PT100/PT1000 | temperature, resistance per channel | absolute, write-only |
+| PTA9B01 | 1 × PT100 | temperature, resistance | absolute, write-only |
+| PTA9B01 clone | 1 × PT100 | temperature, resistance | offset, write-only |
+
+PT21A01 and PT22B01 differ only by board and terminals, so they share one family. PTDNC04 has four
+channels and a different settings block. The unmarked PTA9B01 clone uses the same map as the original
+but treats code 5 as 115200 and its corrections as offsets, so it is a separate family.
 
 Catalogue articles such as `10IOA0112VR` differ in power supply and enclosure only; the protocol is
 the same, so profiles use the base model name. R4D7G04 has no Product ID register, so its profile
@@ -116,7 +144,15 @@ dependency Home Assistant pins exactly (2026.10.1–2026.10.4 pin 4.12.4, so the
 
 - Defaults: 9600 baud, 8 data bits, no parity, 1 stop bit. The address range and its writability are
   declared by the family: 10IOAXX uses 1–63 and switches, so `async_write_bus_address()` refuses before
-  a frame; R4D7G04 documents 1–248 and applies a written address immediately.
+  a frame; R4D7G04 documents 1–248 and applies a written address immediately; PT21A01 goes up to 254;
+  PTDNC04 and PTA9B01 stop at 247.
+- Temperature readers: PT21A01 reads `0x0000`/`0x0020` as single registers; PTDNC04 reads four words
+  from each of those blocks; PTA9B01 reads `0x0000`–`0x0006` as one block. PTDNC04's `0x00F5` selects
+  0,1 °C or 0,01 °C; resistance is always 0,1 Ω. Corrections are absolute except on the clone, where
+  they are offsets.
+- PTA9B01 has no parity register, no return-time register and no `0x00FB` block; its reset is code 5
+  in `0x0003` and needs a power cycle. On the clone code 5 is 115200, so the clone has no software
+  reset.
 - Outputs are read from the holding register `0x0080` and written as single coils; inputs are read
   from `0x0090`. A short input pulse can fall between two polls — the device does not latch it.
 - R4D7G04 reads its three analog words from `0x00A0`–`0x00A2` (I1, V1, V2) and their correction
@@ -133,6 +169,10 @@ Device facts, the register map and the differences between firmware versions are
 [the library documentation](https://github.com/sergeyastakhov/eletechsup-modbus-library/blob/main/docs/10ioaxx/DEVICE-FACTS.md)
 for 10IOAXX and in
 [the R4D7G04 facts](https://github.com/sergeyastakhov/eletechsup-modbus-library/blob/main/docs/r4d7g04/DEVICE-FACTS.md).
+The temperature readers are documented in
+[PT21A01/PT22B01](https://github.com/sergeyastakhov/eletechsup-modbus-library/blob/main/docs/pt21a01/DEVICE-FACTS.md),
+[PTDNC04](https://github.com/sergeyastakhov/eletechsup-modbus-library/blob/main/docs/ptdnc04/DEVICE-FACTS.md)
+and [PTA9B01](https://github.com/sergeyastakhov/eletechsup-modbus-library/blob/main/docs/pta9b01/DEVICE-FACTS.md).
 The cross-family picture is in
 [the family overview](https://github.com/sergeyastakhov/eletechsup-modbus-library/blob/main/docs/FAMILIES.md).
 

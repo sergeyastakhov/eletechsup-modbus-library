@@ -9,12 +9,12 @@ from modbus_connection.model import Device
 
 from .const import (
     BAUDRATE_CODES,
-    BAUDRATES,
     FACTORY_RESET_VALUE,
     HOLDING_FACTORY_RESET,
     MAX_AUTO_REPORT_SECONDS,
     Parity,
     RelationMode,
+    ResetStyle,
 )
 from .errors import (
     ChannelOutOfRangeError,
@@ -165,12 +165,18 @@ class EletechsupDevice(Device):
         self._check_analog(channel)
         spec = self._profile.analog_inputs[channel]
         raw = None if self.analog is None else _as_int(getattr(self.analog, spec.key, None))
-        return None if raw is None else spec.decode(raw)
+        setting = (
+            None
+            if spec.scale_setting is None
+            else _as_int(_field(self.settings, spec.scale_setting))
+        )
+        return None if raw is None else spec.decode(raw, setting=setting)
 
     def correction(self, channel: int) -> int | None:
-        """Return the last known correction coefficient of one analog channel."""
+        """Return the last known correction of one analog channel."""
         self._check_analog(channel)
-        key = self._profile.analog_inputs[channel].key
+        spec = self._profile.analog_inputs[channel]
+        key = spec.correction_key or spec.key
         return None if self.corrections is None else _as_int(getattr(self.corrections, key, None))
 
     @property
@@ -185,7 +191,8 @@ class EletechsupDevice(Device):
     def baudrate(self) -> int | None:
         """The configured baud rate in bit/s, or ``None`` when the family does not declare it."""
         code = _as_int(_field(self.settings, "baudrate_code"))
-        rate = None if code is None else BAUDRATES.get(code)
+        reverse = {value: rate for rate, value in self._baudrate_codes.items()}
+        rate = None if code is None else reverse.get(code)
         return rate if rate in self._profile.family.baudrates else None
 
     @property
@@ -295,12 +302,15 @@ class EletechsupDevice(Device):
         await self._write_settings("auto_report_di", seconds, operation="discrete auto report")
 
     async def async_set_correction(self, channel: int, value: int) -> None:
-        """Write one analog correction coefficient and verify it."""
+        """Write one analog correction and verify it only when the family can."""
         corrections = self._require_corrections("analog correction")
         self._check_analog(channel)
         self._check_value("correction", value, 0, 0xFFFF)
-        key = self._profile.analog_inputs[channel].key
+        spec = self._profile.analog_inputs[channel]
+        key = spec.correction_key or spec.key
         await corrections.write(key, value)
+        if not self._profile.family.correction_readback:
+            return
         await self.async_update_corrections()
         stored = _as_int(getattr(corrections, key, None))
         if stored != value:
@@ -356,12 +366,10 @@ class EletechsupDevice(Device):
         if baudrate is not None:
             if baudrate not in self._profile.family.baudrates:
                 raise UnsupportedValueError("baudrate", baudrate, self._profile.family.baudrates)
-            baud_code = BAUDRATE_CODES[baudrate]
-        parity_code = None
-        if parity is not None:
-            if parity not in Parity._value2member_map_:
-                raise ValueOutOfRangeError("parity", int(parity), 0, 2)
-            parity_code = self._code_for_parity(parity)
+            baud_code = self._baudrate_codes.get(baudrate)
+            if baud_code is None:
+                raise UnsupportedValueError("baudrate", baudrate, self._profile.family.baudrates)
+        parity_code = self._parity_code(parity)
         if baud_code is not None:
             await settings.write("baudrate_code", baud_code)
         if parity_code is not None:
@@ -387,6 +395,15 @@ class EletechsupDevice(Device):
         the caller passes a unit bound to that address for this one call, for
         example a temporary unit the integration creates on demand.
         """
+        if self._profile.family.reset_style is ResetStyle.NONE:
+            raise UnsupportedOperationError(self._profile.model, "factory reset")
+        if self._profile.family.reset_style is ResetStyle.SPEED_CODE:
+            settings = self._require_settings("factory reset")
+            code = self._profile.family.reset_code
+            if code is None:
+                raise UnsupportedOperationError(self._profile.model, "factory reset")
+            await settings.write("baudrate_code", code)
+            return
         if self._profile.family.reset_unit_id is None:
             settings = self._require_settings("factory reset")
             await settings.write("factory_reset", FACTORY_RESET_VALUE)
@@ -432,9 +449,25 @@ class EletechsupDevice(Device):
         return self.corrections
 
     @property
+    def _baudrate_codes(self) -> dict[int, int]:
+        """The rate-to-code map of the family, or the common table."""
+        codes = self._profile.family.baudrate_codes
+        return dict(codes) if codes is not None else BAUDRATE_CODES
+
+    @property
     def _parity_names(self) -> dict[int, str]:
         """Invert the family parity map: code to name."""
         return {code: name for name, code in self._profile.family.parity_codes.items()}
+
+    def _parity_code(self, parity: Parity | None) -> int | None:
+        """Return the register code for a parity, or ``None`` when not writing one."""
+        if parity is None:
+            return None
+        if not self._profile.family.parity_codes:
+            raise UnsupportedOperationError(self._profile.model, "parity write")
+        if parity not in Parity._value2member_map_:
+            raise ValueOutOfRangeError("parity", int(parity), 0, 2)
+        return self._code_for_parity(parity)
 
     def _code_for_parity(self, parity: Parity) -> int:
         """Return the register code the family uses for a parity."""

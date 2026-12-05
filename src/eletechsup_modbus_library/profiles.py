@@ -23,13 +23,23 @@ class AnalogChannel:
     scale: float = 1.0
     signed: bool = False
     key: str = ""
+    correction_key: str | None = None
     terminal: str | None = None
     maximum: float | None = None
+    scale_setting: str | None = None
+    scale_values: tuple[tuple[int, float], ...] = ()
 
-    def decode(self, raw: int) -> float:
-        """Turn a register word into the physical value."""
+    def decode(self, raw: int, *, setting: int | None = None) -> float:
+        """Turn a register word into the physical value.
+
+        ``setting`` is the current value of ``scale_setting`` when the channel's
+        resolution is a device setting rather than a profile constant.
+        """
         word = raw - WORD_MODULUS if self.signed and raw >= SIGN_BIT else raw
-        return word * self.scale
+        scale = self.scale
+        if self.scale_setting is not None and setting is not None:
+            scale = dict(self.scale_values).get(setting, self.scale)
+        return word * scale
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,7 +98,7 @@ def _require_family(family: object, model: str) -> None:
 def _validate_analog_channels(channels: tuple[AnalogChannel, ...], model: str) -> None:
     """Reject a profile whose analog channels cannot be told apart."""
     keys: set[str] = set()
-    terminals: set[str] = set()
+    terminals: set[tuple[str, str]] = set()
     for channel in channels:
         if not channel.key:
             message = f"{model}: analog channel key is required"
@@ -99,11 +109,15 @@ def _validate_analog_channels(channels: tuple[AnalogChannel, ...], model: str) -
         if channel.key in keys:
             message = f"{model}: duplicate analog channel key {channel.key!r}"
             raise ValueError(message)
-        if channel.terminal in terminals:
+        terminal = (channel.terminal, channel.quantity)
+        if terminal in terminals:
             message = f"{model}: duplicate analog channel terminal {channel.terminal!r}"
             raise ValueError(message)
+        if channel.scale_setting is not None and not channel.scale_values:
+            message = f"{model}: {channel.key} declares a scale setting without values"
+            raise ValueError(message)
         keys.add(channel.key)
-        terminals.add(channel.terminal)
+        terminals.add(terminal)
 
 
 def ensure_variant(profile: DeviceProfile, variant: str | None) -> str | None:

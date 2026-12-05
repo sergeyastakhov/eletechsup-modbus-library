@@ -4,7 +4,15 @@ from __future__ import annotations
 
 from .base import DeviceFamily
 
-__all__ = ["FAMILY_10IOAXX", "FAMILY_R4D7G04", "DeviceFamily"]
+__all__ = [
+    "FAMILY_10IOAXX",
+    "FAMILY_PT21A01",
+    "FAMILY_PTA9B01",
+    "FAMILY_PTA9B01_CLONE",
+    "FAMILY_PTDNC04",
+    "FAMILY_R4D7G04",
+    "DeviceFamily",
+]
 
 
 def __getattr__(name: str) -> object:
@@ -17,5 +25,21 @@ def __getattr__(name: str) -> object:
         from .family_r4d7g04 import FAMILY_R4D7G04  # noqa: PLC0415
 
         return FAMILY_R4D7G04
+    if name == "FAMILY_PT21A01":
+        from .family_pt21a01 import FAMILY_PT21A01  # noqa: PLC0415
+
+        return FAMILY_PT21A01
+    if name == "FAMILY_PTDNC04":
+        from .family_ptdnc04 import FAMILY_PTDNC04  # noqa: PLC0415
+
+        return FAMILY_PTDNC04
+    if name == "FAMILY_PTA9B01":
+        from .family_pta9b01 import FAMILY_PTA9B01  # noqa: PLC0415
+
+        return FAMILY_PTA9B01
+    if name == "FAMILY_PTA9B01_CLONE":
+        from .family_pta9b01_clone import FAMILY_PTA9B01_CLONE  # noqa: PLC0415
+
+        return FAMILY_PTA9B01_CLONE
     message = f"module {__name__!r} has no attribute {name!r}"
     raise AttributeError(message)

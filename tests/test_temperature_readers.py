@@ -14,6 +14,8 @@ from eletechsup_modbus_library import (
     Parity,
     ResetStyle,
     ResetUnitRequiredError,
+    UnknownSensorTypeError,
+    UnknownVariantError,
     UnsupportedOperationError,
     ValueOutOfRangeError,
     family_for,
@@ -93,7 +95,7 @@ def test_components_expose_the_documented_ranges() -> None:
 async def test_pt21a01_fahrenheit_value(mock_modbus_unit) -> None:
     """In Fahrenheit mode the word is 0.1 °F; the value is passed through."""
     mock_modbus_unit.holding.update({0x0000: 795, 0x00F9: 1})
-    device = EletechsupDevice(mock_modbus_unit, require_profile("PT21A01"))
+    device = EletechsupDevice(mock_modbus_unit, require_profile("PT21A01"), variant="A")
 
     await device.async_update_settings()
     await device.async_update_analog()
@@ -104,7 +106,7 @@ async def test_pt21a01_fahrenheit_value(mock_modbus_unit) -> None:
 async def test_pt21a01_reads_two_separate_words(mock_modbus_unit) -> None:
     """The gap between 0x0000 and 0x0020 is not readable; two requests are sent."""
     mock_modbus_unit.holding.update({0x0000: 219, 0x0020: 1001})
-    device = EletechsupDevice(mock_modbus_unit, require_profile("PT21A01"))
+    device = EletechsupDevice(mock_modbus_unit, require_profile("PT21A01"), variant="A")
 
     await device.async_update_analog()
 
@@ -131,7 +133,9 @@ async def test_ptdnc04_reads_eight_channels(mock_modbus_unit) -> None:
             0x0023: 1003,
         }
     )
-    device = EletechsupDevice(mock_modbus_unit, require_profile("PTDNC04"))
+    device = EletechsupDevice(
+        mock_modbus_unit, require_profile("PTDNC04"), variant="A", sensor_type="PT100"
+    )
 
     await device.async_update_analog()
 
@@ -157,7 +161,9 @@ async def test_ptdnc04_reads_eight_channels(mock_modbus_unit) -> None:
 async def test_ptdnc04_resolution_changes_only_temperature(mock_modbus_unit) -> None:
     """0x00F5=1 decodes temperature at 0.01 °C; resistance stays at 0.1 Ω."""
     mock_modbus_unit.holding.update({0x0000: 300, 0x0020: 1001, 0x00F5: 1})
-    device = EletechsupDevice(mock_modbus_unit, require_profile("PTDNC04"))
+    device = EletechsupDevice(
+        mock_modbus_unit, require_profile("PTDNC04"), variant="A", sensor_type="PT100"
+    )
 
     await device.async_update_settings()
     await device.async_update_analog()
@@ -172,7 +178,7 @@ async def test_ptdnc04_resolution_changes_only_temperature(mock_modbus_unit) -> 
 
 async def test_write_only_correction_sends_one_frame_and_no_read(mock_modbus_unit) -> None:
     """A family without read-back must not try to verify the correction."""
-    device = EletechsupDevice(mock_modbus_unit, require_profile("PT21A01"))
+    device = EletechsupDevice(mock_modbus_unit, require_profile("PT21A01"), variant="A")
     writes = []
     mock_modbus_unit.on_write(writes.append)
 
@@ -185,7 +191,7 @@ async def test_write_only_correction_sends_one_frame_and_no_read(mock_modbus_uni
 
 async def test_three_calibration_points_are_three_writes(mock_modbus_unit) -> None:
     """The library does not store or limit calibration points."""
-    device = EletechsupDevice(mock_modbus_unit, require_profile("PT21A01"))
+    device = EletechsupDevice(mock_modbus_unit, require_profile("PT21A01"), variant="A")
     writes = []
     mock_modbus_unit.on_write(writes.append)
 
@@ -198,7 +204,9 @@ async def test_three_calibration_points_are_three_writes(mock_modbus_unit) -> No
 
 async def test_ptdnc04_calibration_is_three_writes_to_t0(mock_modbus_unit) -> None:
     """Each calibration point is one frame; the device accumulates them."""
-    device = EletechsupDevice(mock_modbus_unit, require_profile("PTDNC04"))
+    device = EletechsupDevice(
+        mock_modbus_unit, require_profile("PTDNC04"), variant="A", sensor_type="PT100"
+    )
     writes = []
     mock_modbus_unit.on_write(writes.append)
 
@@ -215,8 +223,11 @@ async def test_ptdnc04_calibration_is_three_writes_to_t0(mock_modbus_unit) -> No
 
 async def test_pta9b01_and_clone_corrections_are_write_only(mock_modbus_unit) -> None:
     """Absolute and offset corrections both skip the read-back."""
-    for model, address in (("PTA9B01", 0x0004), ("PTA9B01 clone", 0x0004)):
-        device = EletechsupDevice(mock_modbus_unit, require_profile(model))
+    for model, variant, address in (
+        ("PTA9B01", "B", 0x0004),
+        ("PTA9B01 clone", None, 0x0004),
+    ):
+        device = EletechsupDevice(mock_modbus_unit, require_profile(model), variant=variant)
         writes = []
         mock_modbus_unit.on_write(writes.append)
 
@@ -237,7 +248,7 @@ def test_ptdnc04_profiles_use_the_right_components() -> None:
 
 async def test_pt21a01_address_254_and_rejects_255(mock_modbus_unit) -> None:
     """The family accepts the documented 254 and rejects 255 before a frame."""
-    device = EletechsupDevice(mock_modbus_unit, require_profile("PT21A01"))
+    device = EletechsupDevice(mock_modbus_unit, require_profile("PT21A01"), variant="A")
     writes = []
     mock_modbus_unit.on_write(writes.append)
 
@@ -252,7 +263,7 @@ async def test_pt21a01_address_254_and_rejects_255(mock_modbus_unit) -> None:
 
 async def test_pta9b01_has_no_parity_or_return_time(mock_modbus_unit) -> None:
     """The compact family has neither register, so both writes are refused."""
-    device = EletechsupDevice(mock_modbus_unit, require_profile("PTA9B01"))
+    device = EletechsupDevice(mock_modbus_unit, require_profile("PTA9B01"), variant="B")
     writes = []
     mock_modbus_unit.on_write(writes.append)
 
@@ -265,7 +276,7 @@ async def test_pta9b01_has_no_parity_or_return_time(mock_modbus_unit) -> None:
 
 async def test_pta9b01_reset_is_speed_code_five(mock_modbus_unit) -> None:
     """PTA9B01 resets by writing 5 to 0x0003, not by a 0xFB frame."""
-    device = EletechsupDevice(mock_modbus_unit, require_profile("PTA9B01"))
+    device = EletechsupDevice(mock_modbus_unit, require_profile("PTA9B01"), variant="B")
     writes = []
     mock_modbus_unit.on_write(writes.append)
 
@@ -290,7 +301,7 @@ async def test_pt21a01_reset_needs_the_special_unit(
     mock_modbus_unit, mock_modbus_connection
 ) -> None:
     """The frame targets 0xFF; without that unit no frame is sent."""
-    device = EletechsupDevice(mock_modbus_unit, require_profile("PT21A01"))
+    device = EletechsupDevice(mock_modbus_unit, require_profile("PT21A01"), variant="A")
     writes = []
     mock_modbus_unit.on_write(writes.append)
 
@@ -306,7 +317,9 @@ async def test_pt21a01_reset_needs_the_special_unit(
 
 async def test_ptdnc04_resets_on_the_module_address(mock_modbus_unit) -> None:
     """PTDNC04 has no special reset unit; 0xFB is written on the device."""
-    device = EletechsupDevice(mock_modbus_unit, require_profile("PTDNC04"))
+    device = EletechsupDevice(
+        mock_modbus_unit, require_profile("PTDNC04"), variant="A", sensor_type="PT100"
+    )
     writes = []
     mock_modbus_unit.on_write(writes.append)
 
@@ -318,7 +331,7 @@ async def test_ptdnc04_resets_on_the_module_address(mock_modbus_unit) -> None:
 
 async def test_pt21a01_settings_are_one_block(mock_modbus_unit) -> None:
     """0x00F9-0x00FF is one request; the auto-report write is verified by it."""
-    device = EletechsupDevice(mock_modbus_unit, require_profile("PT21A01"))
+    device = EletechsupDevice(mock_modbus_unit, require_profile("PT21A01"), variant="A")
     writes = []
     mock_modbus_unit.on_write(writes.append)
 
@@ -334,7 +347,7 @@ async def test_pt21a01_settings_are_one_block(mock_modbus_unit) -> None:
 async def test_pta9b01_reads_the_whole_block(mock_modbus_unit) -> None:
     """One request returns temperature, resistance and the settings fields."""
     mock_modbus_unit.holding.update({0x0000: 219, 0x0001: 1001, 0x0002: 7, 0x0003: 3})
-    device = EletechsupDevice(mock_modbus_unit, require_profile("PTA9B01"))
+    device = EletechsupDevice(mock_modbus_unit, require_profile("PTA9B01"), variant="B")
 
     await device.async_update_analog()
 
@@ -345,7 +358,7 @@ async def test_pta9b01_reads_the_whole_block(mock_modbus_unit) -> None:
 
 async def test_pta9b01_never_reads_above_the_map(mock_modbus_unit) -> None:
     """The diagnostic dump stays inside 0x0000-0x0006."""
-    device = EletechsupDevice(mock_modbus_unit, require_profile("PTA9B01"))
+    device = EletechsupDevice(mock_modbus_unit, require_profile("PTA9B01"), variant="B")
 
     await device.async_read_raw()
 
@@ -355,7 +368,7 @@ async def test_pta9b01_never_reads_above_the_map(mock_modbus_unit) -> None:
 async def test_pta9b01_speed_is_changeable(mock_modbus_unit) -> None:
     """Only the 8N1 format is fixed; 19200 is code 4, not a reset."""
     mock_modbus_unit.holding[0x0003] = 3
-    device = EletechsupDevice(mock_modbus_unit, require_profile("PTA9B01"))
+    device = EletechsupDevice(mock_modbus_unit, require_profile("PTA9B01"), variant="B")
     writes = []
     mock_modbus_unit.on_write(writes.append)
 
@@ -368,7 +381,7 @@ async def test_pta9b01_speed_is_changeable(mock_modbus_unit) -> None:
 async def test_pta9b01_settings_are_one_block(mock_modbus_unit) -> None:
     """Address, speed and auto-report come with the same seven-register block."""
     mock_modbus_unit.holding.update({0x0002: 1, 0x0003: 3, 0x0006: 0})
-    device = EletechsupDevice(mock_modbus_unit, require_profile("PTA9B01"))
+    device = EletechsupDevice(mock_modbus_unit, require_profile("PTA9B01"), variant="B")
     writes = []
     mock_modbus_unit.on_write(writes.append)
 
@@ -383,7 +396,7 @@ async def test_pta9b01_settings_are_one_block(mock_modbus_unit) -> None:
 
 async def test_pta9b01_address_247_and_248(mock_modbus_unit) -> None:
     """The compact family stops at 247 and refuses 248 before a frame."""
-    device = EletechsupDevice(mock_modbus_unit, require_profile("PTA9B01"))
+    device = EletechsupDevice(mock_modbus_unit, require_profile("PTA9B01"), variant="B")
     writes = []
     mock_modbus_unit.on_write(writes.append)
 
@@ -397,7 +410,9 @@ async def test_pta9b01_address_247_and_248(mock_modbus_unit) -> None:
 
 async def test_ptdnc04_address_and_return_time_limits(mock_modbus_unit) -> None:
     """The four-channel family stops at 247 and at 1000 ms of delay."""
-    device = EletechsupDevice(mock_modbus_unit, require_profile("PTDNC04"))
+    device = EletechsupDevice(
+        mock_modbus_unit, require_profile("PTDNC04"), variant="A", sensor_type="PT100"
+    )
     writes = []
     mock_modbus_unit.on_write(writes.append)
 
@@ -444,3 +459,34 @@ def test_empty_parity_and_speed_reset_are_valid_family_facts() -> None:
         synthetic_family(reset_style=ResetStyle.SPEED_CODE)
     with pytest.raises(ValueError, match="reset code"):
         synthetic_family(reset_style=ResetStyle.FRAME, reset_code=5)
+
+
+def test_ptdnc04_device_keeps_variant_and_sensor_type(mock_modbus_unit) -> None:
+    """The two axes are independent and both reach the device."""
+    device = EletechsupDevice(
+        mock_modbus_unit, require_profile("PTDNC04"), variant="A", sensor_type="PT1000"
+    )
+
+    assert device.variant == "A"
+    assert device.sensor_type == "PT1000"
+
+
+def test_ptdnc04_device_requires_both_choices(mock_modbus_unit) -> None:
+    """Neither axis is guessed: a missing one is an error before any frame."""
+    profile = require_profile("PTDNC04")
+
+    with pytest.raises(UnknownVariantError):
+        EletechsupDevice(mock_modbus_unit, profile, sensor_type="PT100")
+    with pytest.raises(UnknownSensorTypeError):
+        EletechsupDevice(mock_modbus_unit, profile, variant="A")
+
+
+def test_sensor_type_on_a_model_without_choice_is_rejected(mock_modbus_unit) -> None:
+    """A type passed to PT21A01 is a configuration error, not ignored."""
+    with pytest.raises(UnknownSensorTypeError):
+        EletechsupDevice(
+            mock_modbus_unit,
+            require_profile("PT21A01"),
+            variant="A",
+            sensor_type="PT100",
+        )

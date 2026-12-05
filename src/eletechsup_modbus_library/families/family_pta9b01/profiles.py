@@ -37,6 +37,8 @@ PROFILES: Final[tuple[DeviceProfile, ...]] = (
         name="PTA9B01 1-channel PT100 reader",
         digital_inputs=0,
         digital_outputs=0,
+        variants=("A", "B"),
+        temperature_ranges=(("A", -20.0, 400.0), ("B", -20.0, 220.0)),
         analog_inputs=_CHANNELS,
     ),
 )

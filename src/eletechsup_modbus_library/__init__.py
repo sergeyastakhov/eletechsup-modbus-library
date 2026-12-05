@@ -41,6 +41,7 @@ from .errors import (
     UnknownFamilyError,
     UnknownLayoutError,
     UnknownModelError,
+    UnknownSensorTypeError,
     UnknownVariantError,
     UnsupportedOperationError,
     UnsupportedValueError,
@@ -58,7 +59,7 @@ from .families import (
 )
 from .families.family_10ioaxx import IOAXXLayout
 from .layouts import Layout
-from .profiles import AnalogChannel, DeviceProfile
+from .profiles import AnalogChannel, DeviceProfile, ensure_sensor_type, ensure_variant
 from .registry import (
     PROFILES,
     build_registry,
@@ -71,7 +72,7 @@ from .registry import (
     require_profile,
 )
 
-__version__: Final = "0.6.0"
+__version__: Final = "0.7.0"
 
 __all__ = [
     "BAUDRATES",
@@ -121,6 +122,7 @@ __all__ = [
     "UnknownFamilyError",
     "UnknownLayoutError",
     "UnknownModelError",
+    "UnknownSensorTypeError",
     "UnknownVariantError",
     "UnsupportedOperationError",
     "UnsupportedValueError",
@@ -128,6 +130,8 @@ __all__ = [
     "ValueOutOfRangeError",
     "__version__",
     "build_registry",
+    "ensure_sensor_type",
+    "ensure_variant",
     "families",
     "family_for",
     "profile_for_model",

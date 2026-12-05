@@ -43,6 +43,9 @@ PROFILES: Final[tuple[DeviceProfile, ...]] = (
         name="PTDNC04 4-channel PT100/PT1000 reader",
         digital_inputs=0,
         digital_outputs=0,
+        variants=("A", "B"),
+        sensor_types=("PT100", "PT1000"),
+        temperature_ranges=(("A", -40.0, 220.0), ("B", -40.0, 500.0)),
         analog_inputs=_CHANNELS,
     ),
 )

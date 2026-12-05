@@ -49,6 +49,23 @@ class UnknownVariantError(EletechsupError):
         self.variant = variant
 
 
+class UnknownSensorTypeError(EletechsupError):
+    """A sensor type is missing or not declared by the profile."""
+
+    def __init__(
+        self,
+        model: str,
+        sensor_type: str | None,
+        sensor_types: Iterable[str],
+    ) -> None:
+        """Name the model, the rejected type and the declared ones."""
+        declared = ", ".join(sorted(sensor_types)) or "none"
+        super().__init__(f"{model}: unknown sensor type {sensor_type!r} (declared: {declared})")
+        self.model = model
+        self.sensor_type = sensor_type
+        self.sensor_types = tuple(sorted(sensor_types))
+
+
 class UnsupportedOperationError(EletechsupError):
     """The model has no register or block this operation needs."""
 

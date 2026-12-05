@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.7.0 - 2026-12-06
+
+Hardware variants the protocol cannot see become part of the profile: the temperature range of a
+reader and, for PTDNC04, the sensor type. The library stores the choice, validates it and hands the
+nominal range to the caller; it still does not guess the variant or declare a sensor fault.
+
+- `DeviceProfile` gains `sensor_types` and `temperature_ranges`. A variant may now change only the
+  nominal range, and `temperature_range(variant)` returns its documented bounds or `None` — never
+  another variant's range.
+- `ensure_sensor_type()` validates a type the way `ensure_variant()` validates a variant;
+  `UnknownSensorTypeError` names the model, the rejected type and the declared set.
+- `EletechsupDevice` accepts `sensor_type` and exposes it; both choices are checked before the first
+  frame.
+- `PT21A01` / `PT22B01`: variants A (−40…+220 °C) and B (−40…+500 °C), selected by the M0 jumper.
+- `PTA9B01`: variants A (−20…+400 °C) and B (−20…+220 °C), selected by the A/B/C/D jumpers; the clone
+  declares neither variants nor sensor types, because it has no jumpers or markings.
+- `PTDNC04`: variants A/B and sensor types `PT100`/`PT1000`, set by jumpers M0/M1; the documented
+  ranges are −40…+220 °C for A and −40…+500 °C for B.
+- Live checks recorded in `docs/`: an open input and a short circuit clamp to the same lower edge
+  (~820 Ω / −45.6 °C on PT1000 A, ~81–84 Ω / −41…−48 °C on PT100 A), so the library does not
+  distinguish them and does not report a fault. Version B ranges are documented, not measured.
+- No dependency changes: the `modbus-connection` floor stays 4.12.4.
+
 ## 0.6.0 - 2026-12-05
 
 Temperature readers arrive: PT21A01/PT22B01, PTDNC04 and PTA9B01 with its unmarked clone. They reuse

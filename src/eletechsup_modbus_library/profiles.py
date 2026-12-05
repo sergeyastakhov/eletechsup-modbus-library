@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from .const import SIGN_BIT, WORD_MODULUS
-from .errors import UnknownVariantError
+from .errors import UnknownSensorTypeError, UnknownVariantError
 from .families.base import DeviceFamily
 
 
@@ -47,7 +47,8 @@ class DeviceProfile:
     """Everything the library knows about one model.
 
     The profile describes the model: its name, product IDs, channel counts, analog
-    channels and hardware variants. Facts shared by the whole family — the register
+    channels, hardware variants, sensor types it accepts and the nominal
+    temperature range of a variant. Facts shared by the whole family — the register
     map, the link parameters, the correction kind and the service block — live in
     ``family``, so a model does not repeat them. The supported models live in
     ``registry.py``.
@@ -60,6 +61,8 @@ class DeviceProfile:
     digital_outputs: int
     product_ids: tuple[int, ...] = ()
     variants: tuple[str, ...] = ()
+    sensor_types: tuple[str, ...] = ()
+    temperature_ranges: tuple[tuple[str, float, float], ...] = ()
     analog_inputs: tuple[AnalogChannel, ...] = ()
 
     def __post_init__(self) -> None:
@@ -81,7 +84,23 @@ class DeviceProfile:
         if 0 in self.product_ids:
             message = f"{self.model}: product ID 0 means the register did not answer"
             raise ValueError(message)
+        _validate_labels(self.variants, "variant", self.model)
+        _validate_labels(self.sensor_types, "sensor type", self.model)
+        _validate_temperature_ranges(self.temperature_ranges, self.variants, self.model)
         _validate_analog_channels(self.analog_inputs, self.model)
+
+    def temperature_range(self, variant: str | None) -> tuple[float, float] | None:
+        """Return the documented range of one variant, or ``None``.
+
+        A variant may change only the nominal range of the measurements, so the
+        range is a profile fact rather than a channel one. ``None`` means the
+        profile does not say: the caller must not treat a reading as out of range
+        and must not borrow another variant's range.
+        """
+        for label, minimum, maximum in self.temperature_ranges:
+            if label == variant:
+                return minimum, maximum
+        return None
 
 
 def _require_family(family: object, model: str) -> None:
@@ -93,6 +112,36 @@ def _require_family(family: object, model: str) -> None:
     if not isinstance(family, DeviceFamily):
         message = f"{model!r}: family must be a DeviceFamily, got {family!r}"
         raise ValueError(message)
+
+
+def _validate_labels(labels: tuple[str, ...], kind: str, model: str) -> None:
+    """Reject an empty, duplicated or blank hardware label."""
+    if any(not label for label in labels):
+        message = f"{model}: a {kind} label must not be empty"
+        raise ValueError(message)
+    if len(set(labels)) != len(labels):
+        message = f"{model}: duplicate {kind} label"
+        raise ValueError(message)
+
+
+def _validate_temperature_ranges(
+    ranges: tuple[tuple[str, float, float], ...],
+    variants: tuple[str, ...],
+    model: str,
+) -> None:
+    """Reject a range that names no variant or has no width."""
+    seen: set[str] = set()
+    for label, minimum, maximum in ranges:
+        if label not in variants:
+            message = f"{model}: temperature range for undeclared variant {label!r}"
+            raise ValueError(message)
+        if label in seen:
+            message = f"{model}: duplicate temperature range for variant {label!r}"
+            raise ValueError(message)
+        if minimum >= maximum:
+            message = f"{model}: temperature range {minimum}..{maximum} has no width"
+            raise ValueError(message)
+        seen.add(label)
 
 
 def _validate_analog_channels(channels: tuple[AnalogChannel, ...], model: str) -> None:
@@ -129,6 +178,22 @@ def ensure_variant(profile: DeviceProfile, variant: str | None) -> str | None:
     if variant is None or variant not in profile.variants:
         raise UnknownVariantError(variant, profile.variants)
     return variant
+
+
+def ensure_sensor_type(profile: DeviceProfile, sensor_type: str | None) -> str | None:
+    """Return the sensor type to use, rejecting a missing or unknown one.
+
+    A profile without sensor types refuses any value: the caller must not pass a
+    type the model does not have, because a typo would otherwise pick a wrong
+    decoding silently.
+    """
+    if not profile.sensor_types:
+        if sensor_type is not None:
+            raise UnknownSensorTypeError(profile.model, sensor_type, profile.sensor_types)
+        return None
+    if sensor_type is None or sensor_type not in profile.sensor_types:
+        raise UnknownSensorTypeError(profile.model, sensor_type, profile.sensor_types)
+    return sensor_type
 
 
 __all__ = ["AnalogChannel", "DeviceProfile", "ensure_variant"]

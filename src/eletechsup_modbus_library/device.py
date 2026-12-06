@@ -24,7 +24,7 @@ from .errors import (
     ValueNotStoredError,
     ValueOutOfRangeError,
 )
-from .profiles import DeviceProfile, ensure_sensor_type, ensure_variant
+from .profiles import DeviceProfile, ensure_variant
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -81,13 +81,11 @@ class EletechsupDevice(Device):
         profile: DeviceProfile,
         *,
         variant: str | None = None,
-        sensor_type: str | None = None,
     ) -> None:
         """Bind the object to a unit and a profile."""
         super().__init__(unit)
         self._profile = profile
         self._variant = ensure_variant(profile, variant)
-        self._sensor_type = ensure_sensor_type(profile, sensor_type)
         self.layout = profile.family.layout(unit, profile, self._variant)
         self.state = self.layout.state_component()
         self.settings = self.layout.settings_component()
@@ -103,11 +101,6 @@ class EletechsupDevice(Device):
     def variant(self) -> str | None:
         """The hardware variant in use, if the family has any."""
         return self._variant
-
-    @property
-    def sensor_type(self) -> str | None:
-        """The sensor type in use, if the model declares any."""
-        return self._sensor_type
 
     @property
     def analog_channels(self) -> tuple[AnalogChannel, ...]:

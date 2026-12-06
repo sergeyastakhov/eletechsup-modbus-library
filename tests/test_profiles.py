@@ -16,7 +16,6 @@ from eletechsup_modbus_library import (
     UnknownFamilyError,
     UnknownLayoutError,
     UnknownModelError,
-    UnknownSensorTypeError,
     UnknownVariantError,
     build_registry,
     families,
@@ -29,11 +28,7 @@ from eletechsup_modbus_library import (
 )
 from eletechsup_modbus_library.families.family_r4d7g04 import R4D7G04Layout
 from eletechsup_modbus_library.layouts import Layout
-from eletechsup_modbus_library.profiles import (
-    AnalogChannel,
-    ensure_sensor_type,
-    ensure_variant,
-)
+from eletechsup_modbus_library.profiles import AnalogChannel, ensure_variant
 
 
 class _PendingLayout(Layout):
@@ -62,11 +57,15 @@ MODELS = [
     "10IOA04",
     "10IOA08",
     "10IOA12",
-    "PT21A01",
-    "PT22B01",
-    "PTA9B01",
+    "PT21A01 A",
+    "PT21A01 B",
+    "PT22B01 A",
+    "PT22B01 B",
+    "PTA9B01 A",
+    "PTA9B01 B",
     "PTA9B01 clone",
-    "PTDNC04",
+    "PTDNC04 A",
+    "PTDNC04 B",
     "R4D7G04",
 ]
 
@@ -270,48 +269,116 @@ def test_variant_for_family_without_variants_is_rejected() -> None:
     assert ensure_variant(require_profile("10IOA08"), None) is None
 
 
-def test_temperature_profiles_require_their_variant() -> None:
-    """A range-only variant is still a choice the caller must make."""
-    for model in ("PT21A01", "PT22B01", "PTA9B01", "PTDNC04"):
-        profile = require_profile(model)
-        assert profile.variants == ("A", "B")
-        assert ensure_variant(profile, "A") == "A"
-        with pytest.raises(UnknownVariantError):
-            ensure_variant(profile, None)
-        with pytest.raises(UnknownVariantError):
-            ensure_variant(profile, "C")
+def test_temperature_profiles_cover_each_range() -> None:
+    """Every documented range is a profile of its own, with the range in the name."""
+    assert [profile.model for profile in profiles_for_family("pt21a01")] == [
+        "PT21A01 A",
+        "PT21A01 B",
+        "PT22B01 A",
+        "PT22B01 B",
+    ]
+    assert [profile.model for profile in profiles_for_family("pta9b01")] == [
+        "PTA9B01 A",
+        "PTA9B01 B",
+    ]
+    assert [profile.model for profile in profiles_for_family("ptdnc04")] == [
+        "PTDNC04 A",
+        "PTDNC04 B",
+    ]
+    assert [profile.model for profile in profiles_for_family("pta9b01_clone")] == ["PTA9B01 clone"]
 
 
-def test_temperature_ranges_follow_the_documented_variants() -> None:
-    """A range is a profile fact and never borrowed from another variant."""
-    pt21 = require_profile("PT21A01")
-    assert pt21.temperature_range("A") == (-40.0, 220.0)
-    assert pt21.temperature_range("B") == (-40.0, 500.0)
-    assert pt21.temperature_range(None) is None
-    assert pt21.temperature_range("C") is None
+def test_temperature_limits_live_on_the_channel() -> None:
+    """The nominal range is a channel fact, not a table keyed by a variant."""
+    pt21: AnalogChannel = require_profile("PT21A01 B").analog_inputs[0]
+    assert (pt21.minimum, pt21.maximum) == (-40.0, 500.0)
+    assert require_profile("PT21A01 A").analog_inputs[0].maximum == 220.0
+    assert require_profile("PTA9B01 A").analog_inputs[0].minimum == -20.0
+    assert require_profile("PTDNC04 B").analog_inputs[0].maximum == 500.0
 
-    assert require_profile("PTA9B01").temperature_range("A") == (-20.0, 400.0)
-    assert require_profile("PTA9B01").temperature_range("B") == (-20.0, 220.0)
-    assert require_profile("PTDNC04").temperature_range("B") == (-40.0, 500.0)
-
-    clone = require_profile("PTA9B01 clone")
-    assert clone.variants == ()
-    assert clone.temperature_range(None) is None
+    resistance = require_profile("PT21A01 A").analog_inputs[1]
+    assert resistance.minimum is None
+    assert resistance.maximum is None
 
 
-def test_sensor_type_is_required_where_declared() -> None:
-    """PTDNC04 accepts one of its types and rejects a type or a missing one elsewhere."""
-    profile = require_profile("PTDNC04")
-    assert profile.sensor_types == ("PT100", "PT1000")
-    assert ensure_sensor_type(profile, "PT1000") == "PT1000"
-    with pytest.raises(UnknownSensorTypeError):
-        ensure_sensor_type(profile, None)
-    with pytest.raises(UnknownSensorTypeError):
-        ensure_sensor_type(profile, "PT500")
+def test_terminals_follow_the_board_markings() -> None:
+    """A terminal is named after the board, and channels are numbered from one."""
+    assert [channel.terminal for channel in require_profile("PT21A01 A").analog_inputs] == [
+        "P",
+        "P",
+    ]
+    assert [channel.terminal for channel in require_profile("PTA9B01 B").analog_inputs] == [
+        "P",
+        "P",
+    ]
+    assert [channel.terminal for channel in require_profile("PTA9B01 clone").analog_inputs] == [
+        "P",
+        "P",
+    ]
+    assert [channel.terminal for channel in require_profile("PTDNC04 A").analog_inputs] == [
+        "P1",
+        "P1",
+        "P2",
+        "P2",
+        "P3",
+        "P3",
+        "P4",
+        "P4",
+    ]
 
-    with pytest.raises(UnknownSensorTypeError):
-        ensure_sensor_type(require_profile("PT21A01"), "PT100")
-    assert ensure_sensor_type(require_profile("PT21A01"), None) is None
+
+def test_the_old_range_and_sensor_type_api_is_gone() -> None:
+    """The profile no longer carries a range table or a sensor type list."""
+    profile = require_profile("PT21A01 A")
+    assert not hasattr(profile, "temperature_range")
+    assert not hasattr(profile, "temperature_ranges")
+    assert not hasattr(profile, "sensor_types")
+
+
+def test_sensor_type_is_an_ordinary_variant() -> None:
+    """PTDNC04 selects PT100 or PT1000 through the one variant mechanism."""
+    profile = require_profile("PTDNC04 A")
+    assert profile.variants == ("PT100", "PT1000")
+    assert ensure_variant(profile, "PT1000") == "PT1000"
+    with pytest.raises(UnknownVariantError):
+        ensure_variant(profile, None)
+    with pytest.raises(UnknownVariantError):
+        ensure_variant(profile, "PT500")
+
+    assert require_profile("PT21A01 A").variants == ()
+
+
+@pytest.mark.parametrize(
+    "channel",
+    [
+        pytest.param(
+            AnalogChannel(
+                key="t",
+                terminal="CH0",
+                quantity="temperature",
+                unit="°C",
+                minimum=220.0,
+                maximum=-40.0,
+            ),
+            id="reversed",
+        ),
+        pytest.param(
+            AnalogChannel(
+                key="t",
+                terminal="CH0",
+                quantity="temperature",
+                unit="°C",
+                minimum=10.0,
+                maximum=10.0,
+            ),
+            id="empty",
+        ),
+    ],
+)
+def test_channel_limits_without_width_are_rejected(channel: AnalogChannel) -> None:
+    """A channel whose limits cannot be satisfied is rejected at construction."""
+    with pytest.raises(ValueError, match="have no width"):
+        synthetic_profile(analog_inputs=(channel,))
 
 
 @pytest.mark.parametrize(
@@ -319,29 +386,6 @@ def test_sensor_type_is_required_where_declared() -> None:
     [
         pytest.param({"variants": ("A", "A")}, "duplicate variant", id="duplicate-variant"),
         pytest.param({"variants": ("",)}, "must not be empty", id="empty-variant"),
-        pytest.param(
-            {"sensor_types": ("PT100", "PT100")}, "duplicate sensor type", id="duplicate-type"
-        ),
-        pytest.param(
-            {"variants": ("A",), "temperature_ranges": (("B", -40.0, 220.0),)},
-            "undeclared variant",
-            id="range-for-unknown-variant",
-        ),
-        pytest.param(
-            {"variants": ("A", "A"), "temperature_ranges": (("A", -40.0, 220.0),)},
-            "duplicate variant",
-            id="range-with-duplicate-variant",
-        ),
-        pytest.param(
-            {"variants": ("A",), "temperature_ranges": (("A", 220.0, -40.0),)},
-            "has no width",
-            id="reversed-range",
-        ),
-        pytest.param(
-            {"variants": ("A",), "temperature_ranges": (("A", 10.0, 10.0),)},
-            "has no width",
-            id="empty-range",
-        ),
     ],
 )
 def test_invalid_variant_metadata_is_rejected(kwargs: dict[str, object], match: str) -> None:

@@ -10,43 +10,68 @@ from .family import FAMILY_PT21A01
 
 __all__ = ["PROFILES"]
 
-_CHANNELS: Final = (
-    AnalogChannel(
-        key="t",
-        terminal="PT100",
-        quantity="temperature",
-        unit="°C",
-        scale=0.1,
-        signed=True,
-    ),
-    AnalogChannel(
-        key="r",
-        terminal="PT100",
-        quantity="resistance",
-        unit="Ω",
-        scale=0.1,
-    ),
-)
+#: Each documented range is a profile of its own, so the limits live on the
+#: temperature channel instead of a table keyed by a variant.
+RANGES: Final[dict[str, tuple[float, float]]] = {
+    "A": (-40.0, 220.0),
+    "B": (-40.0, 500.0),
+}
+
+
+def _channels(minimum: float, maximum: float) -> tuple[AnalogChannel, ...]:
+    """Return the two channels of one range version."""
+    return (
+        AnalogChannel(
+            key="t",
+            terminal="P",
+            quantity="temperature",
+            unit="°C",
+            scale=0.1,
+            signed=True,
+            minimum=minimum,
+            maximum=maximum,
+        ),
+        AnalogChannel(
+            key="r",
+            terminal="P",
+            quantity="resistance",
+            unit="Ω",
+            scale=0.1,
+        ),
+    )
+
 
 PROFILES: Final[tuple[DeviceProfile, ...]] = (
     DeviceProfile(
         family=FAMILY_PT21A01,
-        model="PT21A01",
-        name="PT21A01 1-channel PT100 reader with terminals",
+        model="PT21A01 A",
+        name="PT21A01 1-channel PT100 reader with terminals, range A",
         digital_inputs=0,
         digital_outputs=0,
-        variants=("A", "B"),
-        temperature_ranges=(("A", -40.0, 220.0), ("B", -40.0, 500.0)),
-        analog_inputs=_CHANNELS,
+        analog_inputs=_channels(*RANGES["A"]),
     ),
     DeviceProfile(
         family=FAMILY_PT21A01,
-        model="PT22B01",
-        name="PT22B01 1-channel PT100 reader without terminals",
+        model="PT21A01 B",
+        name="PT21A01 1-channel PT100 reader with terminals, range B",
         digital_inputs=0,
         digital_outputs=0,
-        variants=("A", "B"),
-        temperature_ranges=(("A", -40.0, 220.0), ("B", -40.0, 500.0)),
-        analog_inputs=_CHANNELS,
+        analog_inputs=_channels(*RANGES["B"]),
+    ),
+    DeviceProfile(
+        family=FAMILY_PT21A01,
+        model="PT22B01 A",
+        name="PT22B01 1-channel PT100 reader without terminals, range A",
+        digital_inputs=0,
+        digital_outputs=0,
+        analog_inputs=_channels(*RANGES["A"]),
+    ),
+    DeviceProfile(
+        family=FAMILY_PT21A01,
+        model="PT22B01 B",
+        name="PT22B01 1-channel PT100 reader without terminals, range B",
+        digital_inputs=0,
+        digital_outputs=0,
+        analog_inputs=_channels(*RANGES["B"]),
     ),
 )

@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from .const import SIGN_BIT, WORD_MODULUS
-from .errors import UnknownSensorTypeError, UnknownVariantError
+from .errors import UnknownVariantError
 from .families.base import DeviceFamily
 
 
@@ -14,8 +14,9 @@ class AnalogChannel:
     """One measured channel: what it measures and how to decode a raw word.
 
     The channel is identified by its terminal, not by the quantity: two voltage
-    inputs of the same range stay two channels. ``maximum`` is the nominal full
-    scale from the documentation; the library does not clamp a reading to it.
+    inputs of the same range stay two channels. ``minimum`` and ``maximum`` are
+    the nominal limits from the documentation; the library does not clamp a
+    reading to them.
     """
 
     quantity: str
@@ -25,6 +26,7 @@ class AnalogChannel:
     key: str = ""
     correction_key: str | None = None
     terminal: str | None = None
+    minimum: float | None = None
     maximum: float | None = None
     scale_setting: str | None = None
     scale_values: tuple[tuple[int, float], ...] = ()
@@ -46,10 +48,11 @@ class AnalogChannel:
 class DeviceProfile:
     """Everything the library knows about one model.
 
-    The profile describes the model: its name, product IDs, channel counts, analog
-    channels, hardware variants, sensor types it accepts and the nominal
-    temperature range of a variant. Facts shared by the whole family — the register
-    map, the link parameters, the correction kind and the service block — live in
+    The profile describes one version of the model: its name, product IDs, channel
+    counts, analog channels and hardware variants. A documented measurement range
+    is a profile of its own, so the range lives on the channels rather than in a
+    table keyed by variant. Facts shared by the whole family — the register map,
+    the link parameters, the correction kind and the service block — live in
     ``family``, so a model does not repeat them. The supported models live in
     ``registry.py``.
     """
@@ -61,8 +64,6 @@ class DeviceProfile:
     digital_outputs: int
     product_ids: tuple[int, ...] = ()
     variants: tuple[str, ...] = ()
-    sensor_types: tuple[str, ...] = ()
-    temperature_ranges: tuple[tuple[str, float, float], ...] = ()
     analog_inputs: tuple[AnalogChannel, ...] = ()
 
     def __post_init__(self) -> None:
@@ -85,22 +86,7 @@ class DeviceProfile:
             message = f"{self.model}: product ID 0 means the register did not answer"
             raise ValueError(message)
         _validate_labels(self.variants, "variant", self.model)
-        _validate_labels(self.sensor_types, "sensor type", self.model)
-        _validate_temperature_ranges(self.temperature_ranges, self.variants, self.model)
         _validate_analog_channels(self.analog_inputs, self.model)
-
-    def temperature_range(self, variant: str | None) -> tuple[float, float] | None:
-        """Return the documented range of one variant, or ``None``.
-
-        A variant may change only the nominal range of the measurements, so the
-        range is a profile fact rather than a channel one. ``None`` means the
-        profile does not say: the caller must not treat a reading as out of range
-        and must not borrow another variant's range.
-        """
-        for label, minimum, maximum in self.temperature_ranges:
-            if label == variant:
-                return minimum, maximum
-        return None
 
 
 def _require_family(family: object, model: str) -> None:
@@ -124,26 +110,6 @@ def _validate_labels(labels: tuple[str, ...], kind: str, model: str) -> None:
         raise ValueError(message)
 
 
-def _validate_temperature_ranges(
-    ranges: tuple[tuple[str, float, float], ...],
-    variants: tuple[str, ...],
-    model: str,
-) -> None:
-    """Reject a range that names no variant or has no width."""
-    seen: set[str] = set()
-    for label, minimum, maximum in ranges:
-        if label not in variants:
-            message = f"{model}: temperature range for undeclared variant {label!r}"
-            raise ValueError(message)
-        if label in seen:
-            message = f"{model}: duplicate temperature range for variant {label!r}"
-            raise ValueError(message)
-        if minimum >= maximum:
-            message = f"{model}: temperature range {minimum}..{maximum} has no width"
-            raise ValueError(message)
-        seen.add(label)
-
-
 def _validate_analog_channels(channels: tuple[AnalogChannel, ...], model: str) -> None:
     """Reject a profile whose analog channels cannot be told apart."""
     keys: set[str] = set()
@@ -165,6 +131,15 @@ def _validate_analog_channels(channels: tuple[AnalogChannel, ...], model: str) -
         if channel.scale_setting is not None and not channel.scale_values:
             message = f"{model}: {channel.key} declares a scale setting without values"
             raise ValueError(message)
+        if (
+            channel.minimum is not None
+            and channel.maximum is not None
+            and channel.minimum >= channel.maximum
+        ):
+            message = (
+                f"{model}: {channel.key} limits {channel.minimum}..{channel.maximum} have no width"
+            )
+            raise ValueError(message)
         keys.add(channel.key)
         terminals.add(terminal)
 
@@ -178,22 +153,6 @@ def ensure_variant(profile: DeviceProfile, variant: str | None) -> str | None:
     if variant is None or variant not in profile.variants:
         raise UnknownVariantError(variant, profile.variants)
     return variant
-
-
-def ensure_sensor_type(profile: DeviceProfile, sensor_type: str | None) -> str | None:
-    """Return the sensor type to use, rejecting a missing or unknown one.
-
-    A profile without sensor types refuses any value: the caller must not pass a
-    type the model does not have, because a typo would otherwise pick a wrong
-    decoding silently.
-    """
-    if not profile.sensor_types:
-        if sensor_type is not None:
-            raise UnknownSensorTypeError(profile.model, sensor_type, profile.sensor_types)
-        return None
-    if sensor_type is None or sensor_type not in profile.sensor_types:
-        raise UnknownSensorTypeError(profile.model, sensor_type, profile.sensor_types)
-    return sensor_type
 
 
 __all__ = ["AnalogChannel", "DeviceProfile", "ensure_variant"]

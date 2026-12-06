@@ -9,8 +9,10 @@ relays on RS485 — **R4D7G04** — four relays, two discrete inputs and three a
 unmarked clone. A family is described once: the register-map layout, the link parameters,
 the correction kind and the service block live in a `DeviceFamily`, while each model's profile points
 at it and declares only what differs — channel counts, product IDs, analog channels and hardware
-variants. A caller that builds a form before reading a device asks `family_for("r4d7g04")` for the
-baud rates and the address range.
+variants. Every documented measurement range is a profile of its own (`PT21A01 A`, `PT21A01 B`), so the
+nominal limits live on the channel; a variant is only for a map change or the sensor type. A caller
+that builds a form before reading a device asks `family_for("r4d7g04")` for the baud rates and the
+address range.
 
 ## Installation
 
@@ -73,7 +75,7 @@ absolute for PT21A01/PTDNC04/PTA9B01, offset for the clone, and are written with
 ```python
 from eletechsup_modbus_library import EletechsupDevice, require_profile
 
-device = EletechsupDevice(unit, require_profile("PTDNC04"))
+device = EletechsupDevice(unit, require_profile("PTDNC04 A"), variant="PT100")
 await device.async_update_settings()  # reads 0x00F3-0x00FF, including resolution
 await device.async_update_analog()
 temperature = device.analog_input(0)  # t0, in °C; 0x00F5=1 selects 0.01 °C
@@ -116,17 +118,21 @@ and does not read it back.
 
 | Temperature reader | Channels | Values | Corrections |
 |---|---|---|---|
-| PT21A01 / PT22B01 | 1 × PT100 | temperature, resistance | absolute, write-only |
-| PTDNC04 | 4 × PT100/PT1000 | temperature, resistance per channel | absolute, write-only |
-| PTA9B01 | 1 × PT100 | temperature, resistance | absolute, write-only |
+| PT21A01 A / B, PT22B01 A / B | 1 × PT100 | temperature, resistance | absolute, write-only |
+| PTDNC04 A / B (PT100 or PT1000) | 4 × PT100/PT1000 | temperature, resistance per channel | absolute, write-only |
+| PTA9B01 A / B | 1 × PT100 | temperature, resistance | absolute, write-only |
 | PTA9B01 clone | 1 × PT100 | temperature, resistance | offset, write-only |
 
-PT21A01 and PT22B01 differ only by board and terminals, so they share one family. PTDNC04 has four
-channels and a different settings block. The unmarked PTA9B01 clone uses the same map as the original
-but treats code 5 as 115200 and its corrections as offsets, so it is a separate family.
+PT21A01 and PT22B01 differ by board and terminals, and each has a profile for the A and B range, so
+the family has four profiles. PTDNC04 has two range profiles, each declaring `PT100` and `PT1000` as
+variants; its settings block is different from the other readers. The unmarked PTA9B01 clone uses the
+same map as the original but treats code 5 as 115200 and its corrections as offsets, so it is a
+separate family with a single profile.
 
 Catalogue articles such as `10IOA0112VR` differ in power supply and enclosure only; the protocol is
-the same, so profiles use the base model name. R4D7G04 has no Product ID register, so its profile
+the same, so profiles use the base model name. Temperature profiles add the documented range to the
+name (`PT21A01 A`), because the range is part of what the profile describes. R4D7G04 has no Product ID
+register, so its profile
 declares none and a form skips the model step while the family has one model.
 
 ## Dependencies

@@ -21,7 +21,7 @@ PROFILES: Final[tuple[DeviceProfile, ...]] = (
             AnalogChannel(
                 key="t",
                 correction_key="t_correction",
-                terminal="PT100",
+                terminal="P",
                 quantity="temperature",
                 unit="°C",
                 scale=0.1,
@@ -30,7 +30,7 @@ PROFILES: Final[tuple[DeviceProfile, ...]] = (
             AnalogChannel(
                 key="r",
                 correction_key="r_correction",
-                terminal="PT100",
+                terminal="P",
                 quantity="resistance",
                 unit="Ω",
                 scale=0.1,

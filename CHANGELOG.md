@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.8.0 - 2026-12-06
+
+Each documented temperature range is now a profile of its own, and the nominal limits live on the
+analog channel. The variant mechanism is left for what it describes best: a map change or the sensor
+type.
+
+- **Profiles per range**: `PT21A01 A`, `PT21A01 B`, `PT22B01 A`, `PT22B01 B`, `PTA9B01 A`,
+  `PTA9B01 B`, `PTDNC04 A`, `PTDNC04 B`. The range is part of the model name the registry, an entry
+  and the device card carry.
+- `AnalogChannel` gains `minimum` next to `maximum`: the documented nominal limits, which the library
+  never clamps to. A channel whose limits have no width is rejected.
+- `DeviceProfile.temperature_ranges` and `temperature_range()` are removed: a caller reads the limits
+  from the channel it already has.
+- The sensor type of PTDNC04 is now the profile variant (`PT100` or `PT1000`).
+  `sensor_types`, `ensure_sensor_type()`, `UnknownSensorTypeError` and the `sensor_type` parameter of
+  `EletechsupDevice` are removed; `variant` remains the one hardware choice.
+- **Breaking:** the names above and the removed API change what a caller imports. Existing
+  10IOAXX/R4D7G04 profiles and all register maps are unchanged.
+- No dependency changes: the `modbus-connection` floor stays 4.12.4.
+
 ## 0.7.0 - 2026-12-06
 
 Hardware variants the protocol cannot see become part of the profile: the temperature range of a

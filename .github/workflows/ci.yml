@@ -25,6 +25,8 @@ jobs:
         run: python scripts/read_version.py
       - name: Check README links
         run: python scripts/check_readme_links.py README.md
+      - name: Check text files and scratch leftovers
+        run: python scripts/check_text.py
 
   test:
     runs-on: ubuntu-latest

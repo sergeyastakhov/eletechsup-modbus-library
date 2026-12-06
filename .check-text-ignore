@@ -1,0 +1,5 @@
+# Vendor source captures keep the encoding the vendor used (GB18030), not UTF-8.
+docs/**/sources/**
+
+# Historical probe scripts from the 10IOAXX research are kept byte-for-byte.
+docs/10ioaxx/probes/**

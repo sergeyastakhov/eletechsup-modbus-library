@@ -48,6 +48,12 @@ def main() -> None:
     parser.add_argument("--baud", type=int, default=9600)
     parser.add_argument("--request", default="010300000002")
     parser.add_argument("--label", default="")
+    parser.add_argument(
+        "--threshold",
+        type=float,
+        default=1.0,
+        help="decoder threshold, V; keep it between the idle and active levels",
+    )
     parser.add_argument("--name", default="n4via02-bus-decode")
     args = parser.parse_args()
 
@@ -87,7 +93,7 @@ def main() -> None:
         # with POSitive the same frame decodes as 7F 7E FF ... with framing errors.
         scope.write(":BUS1:RS232:POLarity NEGative")
         scope.write(":BUS1:RS232:ENDian LSB")
-        for threshold in (":BUS1:THReshold 1.0,TX", ":BUS1:THReshold 1.0,PAL"):
+        for threshold in (f":BUS1:THReshold {args.threshold:g},TX", f":BUS1:THReshold {args.threshold:g},PAL"):
             try:
                 scope.write(threshold)
                 break

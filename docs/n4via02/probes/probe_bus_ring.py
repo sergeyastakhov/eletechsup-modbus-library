@@ -37,14 +37,16 @@ def bench_scripts(explicit: str | None) -> Path:
 
 def capture(
     scope, channel: int, depth: int, frame: bytes, link, attempts: int = 8
-) -> tuple[tuple[float, ...], tuple[float, ...]]:
+) -> tuple[tuple[float, ...], tuple[float, ...], bool]:
     """Arm the scope and send frames until it actually triggers.
 
     A trigger placed below the normal low level fires only on the rare deep ring, so
     one attempt is not enough: the frame is repeated until the scope reports STOP.
+    Returns the capture and whether a trigger happened at all.
     """
     from probe_bus_wire import capture_raw  # noqa: PLC0415
 
+    triggered = False
     for attempt in range(attempts):
         scope.single()
         # Wait until the scope is actually armed: right after the previous capture it
@@ -64,10 +66,12 @@ def capture(
         time.sleep(0.15)
         if scope.trigger_status() == "STOP":
             print(f"  triggered on attempt {attempt + 1}")
+            triggered = True
             break
-    else:
-        print(f"  no trigger in {attempts} frames: check the trigger level")
-    return capture_raw(scope, channel, depth)
+    if not triggered:
+        print(f"  no trigger in {attempts} frames at this level")
+    time_axis, voltage = capture_raw(scope, channel, depth)
+    return time_axis, voltage, triggered
 
 
 def save_screen(scope, path: Path) -> Path:
@@ -149,15 +153,37 @@ def main() -> None:
         # 1. The whole frame: 10 ms across, one sample per microsecond.
         scope.set_timebase(0.01, 0.0)
         time.sleep(0.5)
-        frame_time, frame_volts = capture(scope, args.channel, depth, frame, link)
+        frame_time, frame_volts, _frame_triggered = capture(scope, args.channel, depth, frame, link)
         save_screen(scope, IMAGES / f"{args.name}-scope-frame.png")
 
         # 2. The worst excursion: 1 ms across, ten samples per microsecond, triggered
-        # below the normal low level so the capture centres on the ring itself.
+        # below the normal low level so the capture centres on the ring itself. On a
+        # terminated line that level may never be reached, which is the finding; the
+        # edge is then captured at the ordinary level instead.
         scope.set_timebase(0.0001, 0.0)
         scope.edge_trigger(args.channel, slope="NEG", level=args.spike_level)
         time.sleep(0.5)
-        edge_time, edge_volts = capture(scope, args.channel, depth, frame, link)
+        edge_time: tuple[float, ...] = ()
+        edge_volts: tuple[float, ...] = ()
+        spike_seen = False
+        for attempt in range(3):
+            edge_time, edge_volts, triggered = capture(
+                scope, args.channel, depth, frame, link, attempts=8
+            )
+            if triggered:
+                spike_seen = True
+                break
+            print(
+                f"  no excursion below {args.spike_level:+.1f} V in 8 frames "
+                f"(try {attempt + 1} of 3)"
+            )
+        if spike_seen:
+            print(f"  the line went below {args.spike_level:+.1f} V")
+        else:
+            print("  no deep ring: capturing the ordinary edge instead")
+            scope.edge_trigger(args.channel, slope="NEG", level=args.level)
+            time.sleep(0.3)
+            edge_time, edge_volts, _triggered = capture(scope, args.channel, depth, frame, link)
         screenshot = save_screen(scope, IMAGES / f"{args.name}-scope-edge.png")
 
         high, low, threshold = levels(edge_volts)

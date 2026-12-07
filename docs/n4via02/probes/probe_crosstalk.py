@@ -1,11 +1,11 @@
 """E14: do the two channels influence each other?
 
 Both channels are wired at once. Channel 0 sits on I1/O1 with the electronic load
-sinking from O1; channel 1 sits on I2/I2 with a 1 kOhm resistor across the pair,
-so its voltage is driven by DP832 CH3 while its current stays zero (the resistor
-bypasses the shunt). Part A steps the current in channel 0 and watches channel 1;
-part B steps the voltage on channel 1 and watches channel 0. Everything is read
-as pairs, because a single read of an odd address silently returns channel 0.
+sinking from O1; channel 1 sits on I2/O2 with DP832 CH3 driving I2 and the 1 kOhm
+resistor as the load on O2, so it carries both voltage and current. Part A steps
+the current in channel 0 and watches channel 1; part B steps the voltage on
+channel 1 and watches channel 0. Everything is read as pairs, because a single
+read of an odd address silently returns channel 0.
 
 Usage: python probe_crosstalk.py COM6 --resistor 999.91
 """

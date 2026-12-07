@@ -77,21 +77,41 @@ def main() -> None:
         print(f"bus mode RS232: {scope.set_bus_mode('RS232', 1)}")
         scope.write(":BUS1:DISPlay ON")
         scope.write(f":BUS1:RS232:TX CHANnel{args.channel}")
+        scope.write(":BUS1:RS232:RX OFF")
         scope.write(f":BUS1:RS232:BAUD {args.baud}")
+        scope.write(":BUS1:RS232:DBITs 8")
+        scope.write(":BUS1:RS232:SBITs 1")
         scope.write(":BUS1:RS232:PARity NONE")
-        scope.write(":BUS1:RS232:POLarity POSitive")
-        for width in (":BUS1:RS232:WIDTh 8", ":BUS1:RS232:WID 8", ":BUS1:RS232:DATA 8"):
+        # The differential probe sees the line as it is: idle high, start bit low. The
+        # manual calls that convention NEGative (RS232 negative logic, high = 0), and
+        # with POSitive the same frame decodes as 7F 7E FF ... with framing errors.
+        scope.write(":BUS1:RS232:POLarity NEGative")
+        scope.write(":BUS1:RS232:ENDian LSB")
+        for threshold in (":BUS1:THReshold 1.0,TX", ":BUS1:THReshold 1.0,PAL"):
             try:
-                scope.write(width)
+                scope.write(threshold)
                 break
-            except Exception:  # noqa: BLE001 - the name differs between firmwares
+            except Exception:  # noqa: BLE001 - the type name depends on the source
                 continue
+        # The event table is what :BUS<n>:DATA? reads; without it the query times out.
+        scope.write(":BUS1:EVENt ON")
+        scope.write(":BUS1:EVENt:FORMat HEX")
+        scope.write(":BUS1:EVENt:VIEW PAYLoad")
+        scope.write(":BUS1:FORMat HEX")
+        scope.write(":BUS1:LABel ON")
         print(
             f"decoder: TX {scope.query(':BUS1:RS232:TX?').strip()}, "
             f"baud {scope.query(':BUS1:RS232:BAUD?').strip()}, "
+            f"data bits {scope.query(':BUS1:RS232:DBITs?').strip()}, "
+            f"stop bits {scope.query(':BUS1:RS232:SBITs?').strip()}, "
             f"parity {scope.query(':BUS1:RS232:PARity?').strip()}, "
             f"polarity {scope.query(':BUS1:RS232:POLarity?').strip()}, "
             f"endian {scope.query(':BUS1:RS232:ENDian?').strip()}"
+        )
+        print(
+            f"event table {scope.query(':BUS1:EVENt?').strip()}, "
+            f"format {scope.query(':BUS1:EVENt:FORMat?').strip()}, "
+            f"view {scope.query(':BUS1:EVENt:VIEW?').strip()}"
         )
 
         body = bytes.fromhex(args.request)
@@ -115,19 +135,40 @@ def main() -> None:
                 print(f"captured on attempt {attempt + 1}")
                 break
 
-        screenshot = save_screen(scope, IMAGES / f"{args.name}-{(args.label or 'as-wired').replace(" ", "-")}.png")
+        screenshot = save_screen(scope, IMAGES / f"{args.name}-{(args.label or 'as-wired').replace(' ', '-')}.png")
         print(f"screen {screenshot}")
 
-        decoded = None
-        for command in (":BUS1:RS232:DATA?", ":BUS1:DECode:DATA?"):
-            try:
-                decoded = scope.query(command).strip()
-                print(f"{command} -> {decoded}")
-                break
-            except Exception as error:  # noqa: BLE001 - the query may not exist
-                print(f"{command} -> {type(error).__name__}")
-        if decoded:
-            print("the scope decoded the frame itself")
+        # :BUS<n>:DATA? returns a TMC block: #9<9 digits><TYPE>, then CSV rows
+        # "Time,Data,," - one row per decoded packet.
+        raw = scope.transport.query_binary(":BUS1:DATA?", datatype="B", timeout=15.0)
+        text = raw.decode("latin-1", errors="replace")
+        print(f"\nevent table, {len(raw)} bytes")
+        if text.startswith("#9"):
+            size = text[2:11]
+            text = text[11:]
+            print(f"  TMC header #9{size} (payload {size} bytes)")
+        first, _, rows = text.partition("\n")
+        print(f"  first line: {first!r}")
+        decoded: list[tuple[str, str, str]] = []
+        for line in rows.splitlines():
+            parts = [part.strip() for part in line.split(",")]
+            if len(parts) >= 4 and parts[1] in {"Tx", "Rx"}:
+                decoded.append((parts[0], parts[2], parts[3]))
+        for when, value, error in decoded[:24]:
+            print(f"    {when:>12}  {value}  err {error}")
+        if len(decoded) > 24:
+            print(f"    ... and {len(decoded) - 24} more rows")
+
+        values = [value for _when, value, _error in decoded]
+        print(f"\ndecoded values: {values}")
+        expected = [f"{byte:02X}" for byte in frame]
+        print(f"expected request bytes: {expected}")
+        if values[: len(expected)] == expected:
+            print("the scope decoded the request exactly")
+        elif values and set(values[: len(expected)]) == set(expected):
+            print("the scope decoded the same bytes, in another order or format")
+        errors = [error for _when, _value, error in decoded if error != "N"]
+        print(f"framing errors: {len(errors)} of {len(decoded)} rows")
     finally:
         link.close()
         scope.close()

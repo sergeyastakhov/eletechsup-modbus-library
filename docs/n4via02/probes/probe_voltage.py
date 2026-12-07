@@ -98,9 +98,9 @@ def main() -> None:
                     f"| {volts:.2f} | {reference:.4f} | {raw} | {module:.2f} | "
                     f"{delta_mv:+.0f} | {delta_pct:+.2f} | {reference_tolerance(reference) * 1000:.1f} |"
                 )
-                other = link.read_holding(0x0021, 1, unit=args.unit).registers()
-                if other and other[0] != 0:
-                    print(f"|   CH1 voltage moved: {other[0] / 100:.2f} V | | | | | | |")
+                other = link.read_holding(0x0020, 2, unit=args.unit).registers()
+                if len(other) == 2 and other[1] != 0:
+                    print(f"|   CH1 voltage moved: {other[1] / 100:.2f} V | | | | | | |")
         psu.output(args.channel, True)
         sweep(points, "E06 forward")
         if args.reverse:

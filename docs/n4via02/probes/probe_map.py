@@ -77,17 +77,53 @@ def report_words(result, kind: str) -> None:
         print(f"  {'':<28} decoded {decoded}")
 
 
+def scan_all(link: Link, unit: int) -> None:
+    """Read every holding register 0x0000..0x00FF once and summarise the map."""
+    answered: list[tuple[int, int]] = []
+    exceptions: dict[int, list[int]] = {}
+    silent: list[int] = []
+    for address in range(0x0000, 0x0100):
+        result = link.read_holding(address, 1, unit=unit)
+        if result.error == "no answer":
+            silent.append(address)
+            continue
+        code = result.exception_code()
+        if code is not None:
+            exceptions.setdefault(code, []).append(address)
+            continue
+        words = result.registers()
+        if words:
+            answered.append((address, words[0]))
+
+    print(f"answered: {len(answered)}")
+    for address, value in answered:
+        print(f"  0x{address:04X} = {value:5d} (0x{value:04X})")
+    if silent:
+        print(f"no answer: {', '.join(f'0x{a:04X}' for a in silent)}")
+    for code, addresses in sorted(exceptions.items()):
+        print(f"exception {code:02X}: {len(addresses)} addresses")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("port", nargs="?", default="COM6")
     parser.add_argument("--unit", type=int, default=1)
     parser.add_argument("--timeout", type=float, default=1.0)
+    parser.add_argument(
+        "--scan",
+        action="store_true",
+        help="read every register 0x0000..0x00FF instead of the fixed cases",
+    )
     args = parser.parse_args()
 
     link = Link(args.port, 9600, "N", timeout=args.timeout)
     unit = args.unit
     try:
         print(f"port {args.port} unit={unit} 9600 8N1")
+        if args.scan:
+            print("\n--- 0. Full scan 0x0000..0x00FF ---")
+            scan_all(link, unit)
+            return
 
         print("\n--- 1. Single-register reads: documented, gaps, edges ---")
         for address, label in SINGLE_READS:

@@ -43,8 +43,13 @@ def main() -> None:
     parser.add_argument("--volts", type=float, default=12.0)
     parser.add_argument("--limit", type=float, default=1.2)
     parser.add_argument("--points", default="0.05,0.1,0.2,0.4,0.6,0.8,1.0")
-    parser.add_argument("--settle", type=float, default=0.6)
+    parser.add_argument("--settle", type=float, default=1.2)
     parser.add_argument("--samples", type=int, default=3)
+    parser.add_argument(
+        "--keep-on",
+        action="store_true",
+        help="leave the source on and the load sinking for manual checks",
+    )
     args = parser.parse_args()
 
     scripts = bench_scripts(args.bench_scripts)
@@ -74,20 +79,31 @@ def main() -> None:
         mode = load.function_mode()
         if mode != "FIX":
             print(
-                f"load function mode is {mode}, not FIX: the panel is on a waveform/LIST screen "
-                "and static levels do not drive the input. Leave that screen on the instrument "
-                "and rerun; nothing was energised."
+                f"note: the load reports function mode {mode}, but on this firmware the query is "
+                "unreliable (the load still follows static levels); checking by behaviour instead"
             )
-            return
-        print(f"function mode {mode}, mode {load.mode()}, range {load.current_range()} A")
 
         psu.output(args.supply_channel, True)
         psu.set_current(args.channel, args.limit)
         psu.set_voltage(args.channel, args.volts)
         psu.output(args.channel, True)
         time.sleep(0.5)
+        load.set_level(points[0])
         load.input(True)
-        time.sleep(0.5)
+        time.sleep(2.5)  # the load soft-starts, 1 s is not enough at 50 mA
+
+        supplied = psu.measure(args.channel)
+        if supplied.current < points[0] * 0.8:
+            print(
+                f"load does not sink: asked {points[0] * 1000:.0f} mA, supply delivers "
+                f"{supplied.current * 1000:.1f} mA at {supplied.voltage:.2f} V — stopping, nothing "
+                "useful would come out"
+            )
+            raise SystemExit(3)
+        print(
+            f"functional check at {points[0] * 1000:.0f} mA: supply gives "
+            f"{supplied.current * 1000:.1f} mA, load sees {load.measure().voltage:.3f} V"
+        )
 
         print("\n| set, mA | load, mA | psu, mA | raw CH0 | module, mA | delta vs load, mA | delta vs load, % | psu mode |")
         print("|---|---|---|---|---|---|---|---|")
@@ -124,8 +140,11 @@ def main() -> None:
         print(f"\nback to zero: 0x0000 = {link.read_holding(0x0000, 2, unit=args.unit).registers()}")
     finally:
         try:
-            load.input(False)
-            psu.output(args.channel, False)
+            if args.keep_on:
+                print("\n--keep-on: source and load input left as they are")
+            else:
+                load.input(False)
+                psu.output(args.channel, False)
             load.close()
             psu.close()
         finally:

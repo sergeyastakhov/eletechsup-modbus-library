@@ -1,6 +1,6 @@
-"""E22: how fast the reported voltage follows a step on the input.
+"""E22: how fast the reported voltage follows a step on the input pair I1.
 
-Steps O1 from 5 V to 25 V while polling 0x0020, then prints every change with
+Steps I1 from 5 V to 25 V while polling 0x0020, then prints every change with
 its timestamp: the delay to the first new value, the settle time and the
 plateau structure (an averaging module shows several intermediate steps).
 """

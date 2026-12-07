@@ -1,8 +1,8 @@
-"""E06/E07: voltage staircase on the O1 pair, forward and reverse.
+"""E06/E07: voltage staircase on the input pair I1 (the source side).
 
 The reference is the DP832 readback (its own tolerance is printed next to the
 error, so a verdict is never overstated). The module power stays on; only the
-excitation channel is switched.
+excitation channel is switched. O1 stays open, so the current is zero.
 
 Usage: python probe_voltage.py [COM6] [--channel 1] [--supply-channel 2]
 """

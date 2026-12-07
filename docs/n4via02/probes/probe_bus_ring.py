@@ -70,6 +70,20 @@ def capture(
     return capture_raw(scope, channel, depth)
 
 
+def save_screen(scope, path: Path) -> Path:
+    """The scope hands out BMP whatever the extension says, so convert it properly."""
+    raw = scope.screenshot(path.with_suffix(".bmp"))
+    try:
+        from PIL import Image  # noqa: PLC0415
+
+        with Image.open(raw) as image:
+            image.save(path, format="PNG")
+        raw.unlink(missing_ok=True)
+    except Exception:  # noqa: BLE001 - keep the BMP if Pillow is missing
+        return raw
+    return path
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("port", nargs="?", default="COM6")
@@ -136,7 +150,7 @@ def main() -> None:
         scope.set_timebase(0.01, 0.0)
         time.sleep(0.5)
         frame_time, frame_volts = capture(scope, args.channel, depth, frame, link)
-        scope.screenshot(IMAGES / f"{args.name}-scope-frame.png")
+        save_screen(scope, IMAGES / f"{args.name}-scope-frame.png")
 
         # 2. The worst excursion: 1 ms across, ten samples per microsecond, triggered
         # below the normal low level so the capture centres on the ring itself.
@@ -144,7 +158,7 @@ def main() -> None:
         scope.edge_trigger(args.channel, slope="NEG", level=args.spike_level)
         time.sleep(0.5)
         edge_time, edge_volts = capture(scope, args.channel, depth, frame, link)
-        screenshot = scope.screenshot(IMAGES / f"{args.name}-scope-edge.png")
+        screenshot = save_screen(scope, IMAGES / f"{args.name}-scope-edge.png")
 
         high, low, threshold = levels(edge_volts)
         report = edge_report(edge_time, edge_volts, threshold)

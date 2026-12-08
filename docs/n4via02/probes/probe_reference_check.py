@@ -150,8 +150,9 @@ def main() -> None:
             print(f"  module - load  : {module_ma - drained.current * 1000:+.1f} mA")
             print(f"  load - DMM     : {drained.current * 1000 - args.dmm_mv / r_from_dmm:+.1f} mA"
                   if r_from_dmm else "")
-        load.set_level(0.0)
-        load.input(False)
+        if not args.leave_on:
+            load.set_level(0.0)
+            load.input(False)
     finally:
         try:
             if args.leave_on:

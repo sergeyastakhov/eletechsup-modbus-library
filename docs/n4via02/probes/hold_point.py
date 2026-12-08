@@ -1,8 +1,9 @@
 """Hold a current point energised with the instrument sessions kept open.
 
-The DL3031A drops its input when the script closes the session, so "set it and exit"
-does not leave a current flowing. This keeps the sessions alive and simply waits, so
-the point stays up while the reading is taken by hand.
+Both instruments keep their state when a session closes - the load input, its level and
+the supply output all survive, checked from a second process. This script exists for a
+simpler reason: it keeps the point up while the reading is taken by hand, without any
+timing to coordinate.
 
 Usage: python hold_point.py --amps 0.5 --seconds 300
 """

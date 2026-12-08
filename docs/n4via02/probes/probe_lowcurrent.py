@@ -43,6 +43,12 @@ def main() -> None:
     parser.add_argument("--volts", default="5,12")
     parser.add_argument("--limit", type=float, default=0.05)
     parser.add_argument("--settle", type=float, default=1.0)
+    parser.add_argument(
+        "--settle-max",
+        type=float,
+        default=15.0,
+        help="wait for the supply to finish charging its output capacitors, s",
+    )
     args = parser.parse_args()
 
     scripts = bench_scripts(args.bench_scripts)
@@ -79,6 +85,16 @@ def main() -> None:
         for volts in points:
             psu.set_voltage(args.channel, volts)
             time.sleep(args.settle)
+            # The DP832 charges its output capacitors through the current limit, so at
+            # small currents the reading creeps for a while. Wait until it stops.
+            started = time.monotonic()
+            previous = None
+            while time.monotonic() - started < args.settle_max:
+                now = psu.measure(args.channel)
+                if previous is not None and abs(now.current - previous) < max(2e-6, 0.01 * now.current):
+                    break
+                previous = now.current
+                time.sleep(0.3)
             supply = psu.measure(args.channel)
             expected_ma = supply.voltage / total * 1000.0
             result = link.read_holding(0x0000, 2, unit=args.unit)

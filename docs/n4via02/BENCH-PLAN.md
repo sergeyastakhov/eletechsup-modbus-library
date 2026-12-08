@@ -827,8 +827,10 @@ DP10007 на питании модуля (10X; AC — для пульсаций,
 | скрипты осциллографа: `probe_scope_chain.py`, `probe_bus_decode.py`, `probe_autoreport_wire.py`, `probe_first_frame.py`, `probe_step_latency.py`, `probe_shunt.py` | `docs/n4via02/probes/` | да |
 | `probes/README.md` — таблица «скрипт → что делает → пишет/не пишет» | `docs/n4via02/probes/` | да |
 | бланк ручных отсчётов: `опыт, точка, уставка, показание ДММ, предел ДММ, показание модуля (raw и значение), время` | `docs/n4via02/probes/manual-readings.csv`, заполняется оператором | да |
-| журнал: кадры, замеры, опровергнутые выводы | `docs/n4via02/RESEARCH-LOG.md` | да |
-| подтверждённые факты (с пометкой «проверено на живом модуле, дата») | `docs/n4via02/DEVICE-FACTS.md` | да |
+| `RESEARCH-LOG.md` — журнал: кадры, замеры, опровергнутые выводы | `docs/n4via02/` | да |
+| `DEVICE-FACTS.md` — проверенные факты о самом модуле | `docs/n4via02/` | да |
+| `BUS-FACTS.md` — факты о линии RS485: уровни, согласование, кадры, тайминги | `docs/n4via02/` | да |
+| `BENCH-FACTS.md` — приборы стенда, их ограничения и методика | `docs/n4via02/` | да |
 | фотографии клемм и платы | `docs/n4via02/images/` | да |
 | осциллограммы и скриншоты (BMP/CSV), по одной на опыт | `.scratch/eletechsup/live/n4via02/scope/` | нет |
 | два-три скриншота, вошедших в выводы, с подписью | `docs/n4via02/images/` | да |

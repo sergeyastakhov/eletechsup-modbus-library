@@ -105,11 +105,23 @@ def main() -> None:
             f"{supplied.current * 1000:.1f} mA, load sees {load.measure().voltage:.3f} V"
         )
 
+        pairs: list[tuple[float, float]] = []
         print("\n| set, mA | load, mA | psu, mA | raw CH0 | module, mA | delta vs load, mA | delta vs load, % | psu mode |")
         print("|---|---|---|---|---|---|---|---|")
         for amps in points:
             load.set_level(amps)
             time.sleep(args.settle)
+            # The load soft-starts and the supply charges its output capacitors
+            # through the limit, so the loop current creeps for a while. Wait until
+            # the load's own readback stops moving before believing the module.
+            started = time.monotonic()
+            previous = None
+            while time.monotonic() - started < 12.0:
+                now = load.measure().current
+                if previous is not None and abs(now - previous) < max(3e-4, 0.003 * now):
+                    break
+                previous = now
+                time.sleep(0.4)
             readings = []
             for _ in range(args.samples):
                 result = link.read_holding(0x0000, 2, unit=args.unit)
@@ -132,9 +144,23 @@ def main() -> None:
                 f"| {amps * 1000:.0f} | {load_ma:.1f} | {psu_ma:.1f} | {raw} | {module_ma:.0f} | "
                 f"{delta:+.1f} | {delta_pct:+.1f} | {psu.mode(args.channel)} |"
             )
+            pairs.append((load_ma, module_ma))
             if len(readings) > 1 and len(set(readings)) > 1:
                 print(f"| | | | spread {min(readings)}..{max(readings)} | | | | |")
 
+        if len(pairs) >= 2:
+            xs = [pair[0] for pair in pairs]
+            ys = [pair[1] for pair in pairs]
+            mean_x = sum(xs) / len(xs)
+            mean_y = sum(ys) / len(ys)
+            numerator = sum((x - mean_x) * (y - mean_y) for x, y in zip(xs, ys, strict=True))
+            denominator = sum((x - mean_x) ** 2 for x in xs)
+            slope = numerator / denominator if denominator else 0.0
+            offset = mean_y - slope * mean_x
+            print(
+                f"\nfit against the load over {len(pairs)} points: "
+                f"slope {slope:.4f}, offset {offset:+.1f} mA"
+            )
         load.set_level(0.0)
         time.sleep(0.5)
         print(f"\nback to zero: 0x0000 = {link.read_holding(0x0000, 2, unit=args.unit).registers()}")

@@ -104,6 +104,8 @@ def main() -> None:
         scope.write(":BUS1:EVENt:FORMat HEX")
         scope.write(":BUS1:EVENt:VIEW PAYLoad")
         scope.write(":BUS1:FORMat HEX")
+        # Labels put the decoded bytes above the trace; the table itself is read over
+        # SCPI and then closed, otherwise its panel covers the waveform on the screen.
         scope.write(":BUS1:LABel ON")
         print(
             f"decoder: TX {scope.query(':BUS1:RS232:TX?').strip()}, "
@@ -141,9 +143,6 @@ def main() -> None:
                 print(f"captured on attempt {attempt + 1}")
                 break
 
-        screenshot = save_screen(scope, IMAGES / f"{args.name}-{(args.label or 'as-wired').replace(' ', '-')}.png")
-        print(f"screen {screenshot}")
-
         # :BUS<n>:DATA? returns a TMC block: #9<9 digits><TYPE>, then CSV rows
         # "Time,Data,," - one row per decoded packet.
         raw = scope.transport.query_binary(":BUS1:DATA?", datatype="B", timeout=15.0)
@@ -175,6 +174,13 @@ def main() -> None:
             print("the scope decoded the same bytes, in another order or format")
         errors = [error for _when, _value, error in decoded if error != "N"]
         print(f"framing errors: {len(errors)} of {len(decoded)} rows")
+        # The table has been read; close the panel so the screenshot shows the trace.
+        scope.write(":BUS1:EVENt OFF")
+        scope.write(":BUS1:LABel ON")
+        time.sleep(0.5)
+        screenshot = save_screen(scope, IMAGES / f"{args.name}-{(args.label or 'as-wired').replace(' ', '-')}.png")
+        print(f"screen {screenshot}")
+
     finally:
         link.close()
         scope.close()

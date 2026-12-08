@@ -45,16 +45,26 @@ def _percentile(ordered: list[float], fraction: float) -> float:
     return ordered[position]
 
 
-def levels(volts: tuple[float, ...]) -> tuple[float, float, float]:
-    """Idle and active levels from percentiles, so ringing spikes do not skew them."""
+def levels(
+    volts: tuple[float, ...], high_fraction: float = 0.75, low_fraction: float = 0.10
+) -> tuple[float, float, float]:
+    """Idle and active levels from percentiles, so ringing spikes do not skew them.
+
+    In a capture that is almost entirely idle both percentiles land on the idle level
+    and the threshold collapses; the caller then passes fractions closer to the ends
+    (0.99 and 0.01) to still see the short active part.
+    """
     ordered = sorted(volts)
-    high = _percentile(ordered, 0.75)
-    low = _percentile(ordered, 0.10)
+    high = _percentile(ordered, high_fraction)
+    low = _percentile(ordered, low_fraction)
     return high, low, (high + low) / 2.0
 
 
 def decode_frames(
-    time_axis: tuple[float, ...], volts: tuple[float, ...], baud: int
+    time_axis: tuple[float, ...],
+    volts: tuple[float, ...],
+    baud: int,
+    threshold: float | None = None,
 ) -> tuple[list[list[int]], float]:
     """Decode every 8N1 frame in the capture; returns the frames and the fall time.
 
@@ -64,7 +74,9 @@ def decode_frames(
     """
     if len(volts) < 40:
         return [], 0.0
-    high, low, threshold = levels(volts)
+    high, low, computed = levels(volts)
+    if threshold is None:
+        threshold = computed
     span = high - low
     if span <= 0:
         return [], 0.0

@@ -1,17 +1,18 @@
 """E45: where the voltage scale stops following the input, well above the 30 V spec.
 
-The measurement stack is CH1 + CH2 in series (up to 60 V, both channels isolated from
-each other), while the module itself is powered from CH3 - it has to be, because CH2 is
-now part of the stack. That is right at the module's lower supply limit found in E44
-(about 4.9 V), so the script first checks that the module answers at 5 V and reports its
-draw; a rise there means the input started clamping and the sweep stops.
+The measurement stack is CH1 + CH2 in series (up to 60 V, the two channels are isolated
+from each other). The modules are powered from a separate source, so the stack is free
+and both modules - their I1 pairs wired in parallel - see the same input and can be
+compared at every point.
 
-Stop conditions, in order of appearance:
-  * the module stops answering;
-  * its supply draw jumps (input clamp or protection);
-  * the reading stops tracking the stack (below 90 % of it, or a jump backwards).
+The supply is not controlled here: whatever the external source gives is checked first,
+and the sweep stops on the first sign of trouble:
+  * a module stops answering;
+  * the reading stops tracking the stack (below 90 % of it, or no growth while the input
+    grows), which is saturation;
+  * the two modules disagree with each other by more than the allowed percentage.
 
-Usage: python probe_hv_range.py COM6 --points 25,30,35,40,45,50,55,60
+Usage: python probe_hv_range.py --units 1,2 --points 25,30,35,40,45,50,55,60
 """
 
 from __future__ import annotations
@@ -36,17 +37,16 @@ def bench_scripts(explicit: str | None) -> Path:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("port", nargs="?", default="COM6")
-    parser.add_argument("--unit", type=int, default=1)
     parser.add_argument("--bench-scripts", default=None)
     parser.add_argument("--psu", default=DEFAULT_PSU)
+    parser.add_argument("--units", default="1,2", help="module addresses to compare")
     parser.add_argument("--high-channel", type=int, default=1, help="top of the stack")
     parser.add_argument("--low-channel", type=int, default=2, help="bottom of the stack")
-    parser.add_argument("--supply-channel", type=int, default=3, help="module power")
-    parser.add_argument("--supply-volts", type=float, default=5.0)
+    parser.add_argument("--supply-channel", type=int, default=0, help="0: module power is external")
     parser.add_argument("--points", default="25,30,35,40,45,50,55,60")
     parser.add_argument("--limit", type=float, default=0.02)
     parser.add_argument("--settle", type=float, default=1.2)
-    parser.add_argument("--max-draw-ma", type=float, default=20.0)
+    parser.add_argument("--max-spread", type=float, default=1.0, help="allowed difference between units, percent")
     args = parser.parse_args()
 
     scripts = bench_scripts(args.bench_scripts)
@@ -59,12 +59,13 @@ def main() -> None:
 
     from probe import Link, decode_voltage  # noqa: PLC0415
 
+    units = [int(value) for value in args.units.split(",") if value.strip()]
     points = [float(value) for value in args.points.split(",") if value.strip()]
     psu = Dp800(args.psu, "DP832")
     link = Link(args.port, 9600, "N", timeout=0.5)
 
-    def module_voltage() -> float | None:
-        words = link.read_holding(0x0020, 2, unit=args.unit).registers()
+    def read_voltage(unit: int) -> float | None:
+        words = link.read_holding(0x0020, 2, unit=unit).registers()
         return decode_voltage(words[0]) if words else None
 
     def set_stack(volts: float) -> float:
@@ -78,61 +79,61 @@ def main() -> None:
         return psu.measure(args.high_channel).voltage + psu.measure(args.low_channel).voltage
 
     try:
-        # The module lives on CH3 now: check it is alive at 5 V and how much it draws.
-        psu.set_current(args.supply_channel, 0.2)
-        psu.set_voltage(args.supply_channel, args.supply_volts)
-        psu.output(args.supply_channel, True)
         for channel in (args.high_channel, args.low_channel):
             psu.set_current(channel, args.limit)
         psu.set_voltage(args.high_channel, 0.0)
         psu.set_voltage(args.low_channel, 0.0)
-        time.sleep(1.5)
-        supply = psu.measure(args.supply_channel)
-        print(
-            f"module powered from CH{args.supply_channel} at {supply.voltage:.3f} V, "
-            f"drawing {supply.current * 1000:.1f} mA"
-        )
-        first = module_voltage()
-        if first is None:
-            print("the module does not answer at this supply: raise it or check the wiring")
-            raise SystemExit(3)
-        if supply.current * 1000 > args.max_draw_ma:
-            print(f"the draw is already {supply.current * 1000:.1f} mA, above the {args.max_draw_ma:.0f} mA limit")
-            raise SystemExit(3)
+        time.sleep(0.5)
 
-        print("\n| set, V | stack, V | module, V | delta, mV | delta, % | module draw, mA |")
-        print("|---|---|---|---|---|---|")
-        previous: float | None = None
+        print("modules are powered from the external source; checking that they answer")
+        for unit in units:
+            settings = link.read_holding(0x00FA, 6, unit=unit).registers()
+            print(f"  unit {unit}: {settings or 'no answer'}")
+            if not settings:
+                print("a module does not answer: check its power before the sweep")
+                raise SystemExit(3)
+
+        header = "| set, V | stack, V | " + " | ".join(f"unit {unit}, V" for unit in units)
+        header += " | " + " | ".join(f"d{unit}, mV" for unit in units) + " | spread, mV |"
+        print("\n" + header)
+        print("|" + "---|" * (3 + 2 * len(units)))
+        previous: dict[int, float] = {}
         for volts in points:
             stack = set_stack(volts)
-            measured = module_voltage()
-            supply = psu.measure(args.supply_channel)
-            draw_ma = supply.current * 1000.0
-            if measured is None:
-                print(f"| {volts:.0f} | {stack:.2f} | no answer | | | {draw_ma:.1f} |")
-                print("\nthe module stopped answering: that is the limit")
+            values = {unit: read_voltage(unit) for unit in units}
+            if any(value is None for value in values.values()):
+                missing = [unit for unit, value in values.items() if value is None]
+                print(f"| {volts:.0f} | {stack:.2f} | " + " | ".join(
+                    "-" if values[unit] is None else f"{values[unit]:.2f}" for unit in units
+                ) + " | " + " | ".join("-" for _ in units) + " | - |")
+                print(f"\nunit {missing} stopped answering: that is the limit")
                 break
-            delta_mv = (measured - stack) * 1000.0
-            delta_pct = (measured - stack) / stack * 100.0 if stack else 0.0
+            deltas = {unit: (values[unit] - stack) * 1000.0 for unit in units}
+            spread = (max(values.values()) - min(values.values())) * 1000.0
             print(
-                f"| {volts:.0f} | {stack:.2f} | {measured:.2f} | {delta_mv:+.0f} | "
-                f"{delta_pct:+.2f} | {draw_ma:.1f} |"
+                f"| {volts:.0f} | {stack:.2f} | "
+                + " | ".join(f"{values[unit]:.2f}" for unit in units)
+                + " | "
+                + " | ".join(f"{deltas[unit]:+.0f}" for unit in units)
+                + f" | {spread:.0f} |"
             )
-            if draw_ma > args.max_draw_ma:
-                print(f"\nthe module draw jumped to {draw_ma:.1f} mA: the input is clamping, stopping")
-                break
-            if previous is not None and measured <= previous + 0.005 and stack > previous + 0.5:
-                print("\nthe reading stopped growing while the input did: saturation, stopping")
-                break
-            if stack > 1.0 and measured < 0.9 * stack:
+            if stack > 1.0 and min(values.values()) < 0.9 * stack:
                 print("\nthe reading is far below the input: saturation, stopping")
                 break
-            previous = measured
+            if previous and all(
+                values[unit] <= previous[unit] + 0.005 for unit in units
+            ) and stack > max(previous.values()) + 0.5:
+                print("\nneither reading grew while the input did: saturation, stopping")
+                break
+            if spread / 1000.0 > args.max_spread / 100.0 * stack:
+                print(f"\nthe units disagree by {spread:.0f} mV, above the {args.max_spread:g} % allowance")
+                break
+            previous = values
 
         print("\nback to zero")
         set_stack(0.0)
-        supply = psu.measure(args.supply_channel)
-        print(f"  module still answers: {module_voltage()}, supply draw {supply.current * 1000:.1f} mA")
+        for unit in units:
+            print(f"  unit {unit}: {read_voltage(unit)} V")
     finally:
         try:
             psu.set_voltage(args.high_channel, 0.0)

@@ -51,7 +51,8 @@ CURRENT = (
 )
 
 # (supply V, reading with 25 V applied) - E45 first part.
-SUPPLY = (
+# (supply V, reading) with 25 V applied - E45 first part, and with 30 V applied - E47.
+SUPPLY25 = (
     (12.0, 25.03),
     (9.0, 25.04),
     (8.0, 25.05),
@@ -61,6 +62,20 @@ SUPPLY = (
     (5.5, 20.96),
     (5.2, 18.03),
     (5.0, 16.07),
+)
+SUPPLY30 = (
+    (12.0, 30.05),
+    (10.0, 30.05),
+    (9.0, 30.06),
+    (8.0, 30.04),
+    (7.0, 30.07),
+    (6.5, 30.08),
+    (6.0, 25.89),
+    (5.8, 23.96),
+    (5.6, 22.01),
+    (5.4, 20.07),
+    (5.2, 18.12),
+    (5.0, 16.17),
 )
 
 MODEL_SLOPE = 0.986
@@ -172,23 +187,36 @@ def supply_figure() -> Path:
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    supplies = [row[0] for row in SUPPLY]
-    readings = [row[1] for row in SUPPLY]
-
-    figure, axes = plt.subplots(figsize=(8, 4.5), constrained_layout=True)
-    axes.plot(supplies, readings, "o-", linewidth=1.3, markersize=5, color="#1f4e79")
-    axes.axhline(25.0, color="#888888", linestyle="--", linewidth=0.9, label="applied 25 V")
-    axes.axvline(6.0, color="#2e7d32", linestyle=":", linewidth=1.1)
-    axes.text(6.2, 21.5, "6 V: readings stop being true", color="#2e7d32", fontsize=9)
-    axes.axvline(4.9, color="#c00000", linestyle=":", linewidth=1.1)
-    axes.text(4.55, 21.5, "4.9 V:\nno answer", color="#c00000", fontsize=9)
+    figure, axes = plt.subplots(figsize=(8.5, 4.8), constrained_layout=True)
+    axes.plot(
+        [row[0] for row in SUPPLY25], [row[1] for row in SUPPLY25],
+        "o-", linewidth=1.3, markersize=5, color="#1f4e79", label="input 25 V",
+    )
+    axes.plot(
+        [row[0] for row in SUPPLY30], [row[1] for row in SUPPLY30],
+        "s-", linewidth=1.3, markersize=5, color="#a05000", label="input 30 V",
+    )
+    axes.axhline(25.0, color="#1f4e79", linestyle="--", linewidth=0.8, alpha=0.6)
+    axes.axhline(30.0, color="#a05000", linestyle="--", linewidth=0.8, alpha=0.6)
+    axes.annotate(
+        "knee moves up with the input\n(6.0 V for 25 V, 6.5 V for 30 V)",
+        xy=(6.25, 27.5), xytext=(7.6, 17.0),
+        arrowprops={"arrowstyle": "->", "color": "#333333"}, fontsize=9,
+    )
+    axes.annotate(
+        "ceiling ~9.75 x (supply - 3.3)",
+        xy=(5.2, 18.1), xytext=(6.6, 9.0),
+        arrowprops={"arrowstyle": "->", "color": "#333333"}, fontsize=9,
+    )
     axes.axvspan(8, 13, color="#2e7d32", alpha=0.08)
     axes.text(9.6, 13.0, "spec \u2265 8 V", color="#2e7d32", fontsize=9)
-    axes.set_title("Supply dependence: a 25 V input, supply swept down")
+    axes.axvline(4.9, color="#c00000", linestyle=":", linewidth=1.1)
+    axes.text(4.55, 24.0, "4.9 V:\nno answer", color="#c00000", fontsize=9)
+    axes.set_title("Supply dependence: the same supply sweep for two input voltages")
     axes.set_xlabel("module supply, V")
     axes.set_ylabel("module reading, V")
     axes.set_xlim(4.4, 13.0)
-    axes.set_ylim(0, 27)
+    axes.set_ylim(0, 33)
     axes.grid(True, alpha=0.3)
     axes.legend(fontsize=8, loc="lower right")
 

@@ -239,7 +239,10 @@ def main() -> None:
         show("corr current 0x0040 x2", link.read_holding(0x0040, 2, unit=unit))
         show("corr voltage 0x0060 x2", link.read_holding(0x0060, 2, unit=unit))
 
-        print("\n--- 4. Address via broadcast ---")
+        print("\n--- 4. Undocumented block 0x00A0..0x00A3 ---")
+        show("service 0x00A0 x4", link.read_holding(0x00A0, 4, unit=unit))
+
+        print("\n--- 5. Address via broadcast ---")
         show("0x00FD via FF", link.read_holding(0x00FD, 1, unit=0xFF))
     finally:
         link.close()

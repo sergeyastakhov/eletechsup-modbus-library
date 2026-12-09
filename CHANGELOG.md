@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.9.0 - 2026-12-09
+
+The measurement-only N4VIA02 is supported: two voltage and current channels, three current-range
+profiles and absolute write-only calibration.
+
+- New family `n4via02` with three profiles: `N4VIA02 1 A`, `N4VIA02 2 A`, `N4VIA02 5 A`. The current
+  range is chosen from the board marking (shunt `R100`/`R050`/`R020` and the soldered jumper), because
+  the module has no Product ID register.
+- Currents are read from `0x0000`–`0x0001` and voltages from `0x0020`–`0x0021` in two requests: the
+  map has no gap-free window, and a single read of an odd address returns its even neighbour.
+- Calibration on `0x0040`/`0x0041`/`0x0060`/`0x0061` is absolute and write-only; the field validator
+  refuses 0 and 65535 before a frame because either destroys the channel.
+- The undocumented block `0x00A0`–`0x00A3` is declared as a separate component and is not polled.
+- The 0–2 A profile was verified on a live module (scale to 2104 mA, saturation 2104); the 0–5 A
+  profile still comes from the documentation.
+- No dependency changes: the `modbus-connection` floor stays 4.12.4.
+
 ## 0.8.0 - 2026-12-06
 
 Each documented temperature range is now a profile of its own, and the nominal limits live on the

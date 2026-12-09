@@ -3,16 +3,16 @@
 Async Modbus RTU protocol library for Eletechsup modules. It owns the register map, the value
 decoding and the write rules; it does not own the transport and does not depend on Home Assistant.
 
-Six families are supported: **10IOAXX** — industrial IO modules with N opto-isolated inputs and N
+Seven families are supported: **10IOAXX** — industrial IO modules with N opto-isolated inputs and N
 relays on RS485 — **R4D7G04** — four relays, two discrete inputs and three analog inputs (current,
-0–10 V, 0–24 V) — and the temperature readers **PT21A01/PT22B01**, **PTDNC04**, **PTA9B01** and its
-unmarked clone. A family is described once: the register-map layout, the link parameters,
-the correction kind and the service block live in a `DeviceFamily`, while each model's profile points
-at it and declares only what differs — channel counts, product IDs, analog channels and hardware
-variants. Every documented measurement range is a profile of its own (`PT21A01 A`, `PT21A01 B`), so the
-nominal limits live on the channel; a variant is only for a map change or the sensor type. A caller
-that builds a form before reading a device asks `family_for("r4d7g04")` for the baud rates and the
-address range.
+0–10 V, 0–24 V) — the measurement-only **N4VIA02** with two voltage and current channels — and the
+temperature readers **PT21A01/PT22B01**, **PTDNC04**, **PTA9B01** and its unmarked clone. A family is
+described once: the register-map layout, the link parameters, the correction kind and the service block
+live in a `DeviceFamily`, while each model's profile points at it and declares only what differs —
+channel counts, product IDs, analog channels and hardware variants. Every documented measurement range
+is a profile of its own (`PT21A01 A`, `PT21A01 B`, `N4VIA02 2 A`), so the nominal limits live on the
+channel; a variant is only for a map change or the sensor type. A caller that builds a form before
+reading a device asks `family_for("r4d7g04")` for the baud rates and the address range.
 
 ## Installation
 
@@ -69,6 +69,20 @@ reset_unit = connection.for_unit(0xFF)  # the caller owns the connection
 await device.async_factory_reset(reset_unit=reset_unit)
 ```
 
+The N4VIA02 measures voltage and current on two channels and has no outputs. Its current range is a
+profile chosen from the board marking (the shunt and the soldered jumper), and its calibration is a
+single absolute value written without read-back:
+
+```python
+from eletechsup_modbus_library import EletechsupDevice, require_profile
+
+device = EletechsupDevice(unit, require_profile("N4VIA02 2 A"))
+await device.async_update_analog()  # two requests: 0x0000 x2 and 0x0020 x2
+current = device.analog_input(0)  # I1-/O1-, in mA, signed
+voltage = device.analog_input(2)  # I1±, in V
+await device.async_set_correction(0, 1200)  # "the current is 1200 mA now"; 0 and 65535 are refused
+```
+
 The temperature readers expose temperature and resistance as analog channels. Corrections are
 absolute for PT21A01/PTDNC04/PTA9B01, offset for the clone, and are written without read-back:
 
@@ -115,6 +129,9 @@ and does not read it back.
 | 10IOA08 | 8 | 8 | — | 1008 |
 | 10IOA12 | 12 | 12 | — | 1012 |
 | R4D7G04 | 2 | 4 | I1 (0–20 mA), V1 (0–10 V), V2 (0–24 V) | — |
+| N4VIA02 1 A | — | — | I1/I2 (0–1 A), V1/V2 (0–30 V) | — |
+| N4VIA02 2 A | — | — | I1/I2 (0–2 A), V1/V2 (0–30 V) | — |
+| N4VIA02 5 A | — | — | I1/I2 (0–5 A), V1/V2 (0–30 V) | — |
 
 | Temperature reader | Channels | Values | Corrections |
 |---|---|---|---|
@@ -164,6 +181,12 @@ dependency Home Assistant pins exactly (2026.10.1–2026.10.4 pin 4.12.4, so the
 - R4D7G04 reads its three analog words from `0x00A0`–`0x00A2` (I1, V1, V2) and their correction
   coefficients from `0x00C0`–`0x00C2`; the device applies the coefficient before reporting the value.
   The analog and discrete auto-report periods are separate registers (`0x00F6` and `0x00F8`).
+- N4VIA02 reads currents from `0x0000`–`0x0001` and voltages from `0x0020`–`0x0021` in two requests: a
+  request through the gap is refused with exception 02, and a single read of an odd address returns the
+  even neighbour. Current is signed (1 mA per unit), voltage unsigned (0.01 V). Calibration on
+  `0x0040`/`0x0041`/`0x0060`/`0x0061` is an absolute value written without read-back; 0 and 65535 are
+  refused because they destroy the channel. The undocumented block `0x00A0`–`0x00A3` is not polled and
+  is readable through the family layout for diagnostics.
 - Parity codes differ between families: 10IOAXX uses 1 for odd and 2 for even, R4D7G04 the opposite.
   The family declares the mapping, so callers pass `Parity.ODD` / `Parity.EVEN`.
 - Changing baud rate or parity is stored immediately but takes effect only after a power cycle.
@@ -173,8 +196,10 @@ dependency Home Assistant pins exactly (2026.10.1–2026.10.4 pin 4.12.4, so the
 
 Device facts, the register map and the differences between firmware versions are documented in
 [the library documentation](https://github.com/sergeyastakhov/eletechsup-modbus-library/blob/main/docs/10ioaxx/DEVICE-FACTS.md)
-for 10IOAXX and in
-[the R4D7G04 facts](https://github.com/sergeyastakhov/eletechsup-modbus-library/blob/main/docs/r4d7g04/DEVICE-FACTS.md).
+for 10IOAXX, in
+[the R4D7G04 facts](https://github.com/sergeyastakhov/eletechsup-modbus-library/blob/main/docs/r4d7g04/DEVICE-FACTS.md)
+and in
+[the N4VIA02 facts](https://github.com/sergeyastakhov/eletechsup-modbus-library/blob/main/docs/n4via02/DEVICE-FACTS.md).
 The temperature readers are documented in
 [PT21A01/PT22B01](https://github.com/sergeyastakhov/eletechsup-modbus-library/blob/main/docs/pt21a01/DEVICE-FACTS.md),
 [PTDNC04](https://github.com/sergeyastakhov/eletechsup-modbus-library/blob/main/docs/ptdnc04/DEVICE-FACTS.md)

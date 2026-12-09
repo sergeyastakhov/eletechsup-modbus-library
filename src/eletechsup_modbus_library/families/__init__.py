@@ -6,6 +6,7 @@ from .base import DeviceFamily
 
 __all__ = [
     "FAMILY_10IOAXX",
+    "FAMILY_N4VIA02",
     "FAMILY_PT21A01",
     "FAMILY_PTA9B01",
     "FAMILY_PTA9B01_CLONE",
@@ -15,12 +16,16 @@ __all__ = [
 ]
 
 
-def __getattr__(name: str) -> object:
+def __getattr__(name: str) -> object:  # noqa: PLR0911
     """Load a family description on first use, avoiding an import cycle."""
     if name == "FAMILY_10IOAXX":
         from .family_10ioaxx import FAMILY_10IOAXX  # noqa: PLC0415
 
         return FAMILY_10IOAXX
+    if name == "FAMILY_N4VIA02":
+        from .family_n4via02 import FAMILY_N4VIA02  # noqa: PLC0415
+
+        return FAMILY_N4VIA02
     if name == "FAMILY_R4D7G04":
         from .family_r4d7g04 import FAMILY_R4D7G04  # noqa: PLC0415
 

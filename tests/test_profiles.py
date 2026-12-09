@@ -57,6 +57,9 @@ MODELS = [
     "10IOA04",
     "10IOA08",
     "10IOA12",
+    "N4VIA02 1 A",
+    "N4VIA02 2 A",
+    "N4VIA02 5 A",
     "PT21A01 A",
     "PT21A01 B",
     "PT22B01 A",
@@ -75,6 +78,7 @@ def test_builtin_registry_holds_all_families() -> None:
     assert sorted(PROFILES) == MODELS
     assert families() == (
         "10ioaxx",
+        "n4via02",
         "pt21a01",
         "pta9b01",
         "pta9b01_clone",

@@ -122,7 +122,7 @@ def test_family_for_unknown_key_raises() -> None:
 
 
 def test_the_switch_family_address_starts_at_one() -> None:
-    """0 is the Modbus broadcast and must never be offered as a device address."""
+    """The family declares 1..63; binding a unit to 0 is the caller's responsibility."""
     family = family_for("10ioaxx")
 
     assert (family.min_address, family.max_address) == (1, 63)

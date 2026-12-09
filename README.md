@@ -190,7 +190,8 @@ dependency Home Assistant pins exactly (2026.10.1–2026.10.4 pin 4.12.4, so the
   diagnostics.
 - N4VIA02 resets on its own address (`0x00FB=0`); the factory defaults (address 1, 9600 8N1, delay 0)
   and the factory calibration apply only after a power cycle, so `async_factory_reset()` does not
-  verify the result. The broadcast `0xFF` frame is not needed and is not exposed.
+  verify the result. The hardware `RES` behaves the same, and the broadcast `0xFF` frame is not needed
+  and is not exposed.
 - Parity codes differ between families: 10IOAXX uses 1 for odd and 2 for even, R4D7G04 the opposite.
   The family declares the mapping, so callers pass `Parity.ODD` / `Parity.EVEN`.
 - Changing baud rate or parity is stored immediately but takes effect only after a power cycle.

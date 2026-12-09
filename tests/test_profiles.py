@@ -121,6 +121,13 @@ def test_family_for_unknown_key_raises() -> None:
         family_for("nope")
 
 
+def test_the_switch_family_address_starts_at_one() -> None:
+    """0 is the Modbus broadcast and must never be offered as a device address."""
+    family = family_for("10ioaxx")
+
+    assert (family.min_address, family.max_address) == (1, 63)
+
+
 def test_unknown_model_is_none_or_raises() -> None:
     """An unknown model is a ``None`` lookup and a typed error otherwise."""
     assert profile_for_model("10IOA99") is None

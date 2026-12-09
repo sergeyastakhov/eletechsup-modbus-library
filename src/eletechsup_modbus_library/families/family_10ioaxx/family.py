@@ -19,6 +19,8 @@ FAMILY_10IOAXX: Final = DeviceFamily(
     key=FAMILY_10IOAXX_KEY,
     name="10IOAXX",
     layout=IOAXXLayout,
+    # 0 is the Modbus broadcast: the live module answers to it, but using it would
+    # hit every device on the bus, so the family starts at 1.
     min_address=1,
     max_address=63,
     max_return_time_steps=MAX_RETURN_TIME_STEPS,

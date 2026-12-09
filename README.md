@@ -178,9 +178,9 @@ dependency Home Assistant pins exactly (2026.10.1–2026.10.4 pin 4.12.4, so the
   from `0x0090`. A short input pulse can fall between two polls — the device does not latch it.
 - 10IOA12 is the 12-channel model: its relays and inputs map to bits 0–11, and bits 12–15 are
   ignored. The 24 V version needs 24 V on `VIN`; at 12 V the channel LEDs light but the relay coils
-  do not pull. The module also answers at address 0, but the family keeps the documented 1–63 range.
-  The manual names the address switches `A0`–`A5`; the part is numbered 1–6 and the board prints
-  `A1`–`A6`, so `A0` is switch 1 and `A5` is switch 6.
+  do not pull. Address 0 is the Modbus broadcast, not a device address: the module answers to it,
+  but the family declares 1–63. The manual names the address switches `A0`–`A5`; the part is
+  numbered 1–6 and the board prints `A1`–`A6`, so `A0` is switch 1 and `A5` is switch 6.
 - R4D7G04 reads its three analog words from `0x00A0`–`0x00A2` (I1, V1, V2) and their correction
   coefficients from `0x00C0`–`0x00C2`; the device applies the coefficient before reporting the value.
   The analog and discrete auto-report periods are separate registers (`0x00F6` and `0x00F8`).

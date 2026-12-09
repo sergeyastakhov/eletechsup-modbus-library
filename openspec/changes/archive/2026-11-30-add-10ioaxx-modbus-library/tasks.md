@@ -15,9 +15,10 @@
   `v0.1.0` прошёл, пакет `eletechsup-modbus-library==0.1.0` опубликован [infra]
 - [x] 1.6 Тест сверки `__version__` со значением из `pyproject.toml`, чтобы версия не разъехалась с
   тегом релиза [spec:eletechsup-modbus-packaging#Версия объявлена в одном месте]
-- [ ] 1.7 Имя модуля `eletechsup_modbus_library` и проверка импорта из корня репозитория интеграции, где
+- [x] 1.7 Имя модуля `eletechsup_modbus_library` и проверка импорта из корня репозитория интеграции, где
   лежит `custom_components/eletechsup`
-  [spec:eletechsup-modbus-packaging#Имена дистрибутива и модуля различаются]
+  [spec:eletechsup-modbus-packaging#Имена дистрибутива и модуля различаются] [infra: шаг CI «Check the
+  library imports next to custom_components»]
 
 ## 2. Карта регистров и профили
 

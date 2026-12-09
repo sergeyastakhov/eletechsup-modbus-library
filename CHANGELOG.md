@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.9.1 - 2026-12-09
+
+R4D7G04 now resets with speed code 8 sent to its own address, and the N4VIA02 documentation gains a
+board photo.
+
+- `async_factory_reset()` on R4D7G04 writes `0x00FE=8` to the module address: it no longer needs a
+  temporary unit bound to `0xFF` and cannot reset other modules on the bus. The documented `FF` frame
+  is not used.
+- The `reset_unit` parameter stays in the signature for families that need a special unit; R4D7G04
+  accepts and ignores it.
+- `baudrate_code` accepts 0–8 (8 is the reset); the public speed choice still stops at 115200.
+- No other API changes.
+
 ## 0.9.0 - 2026-12-09
 
 The measurement-only N4VIA02 is supported: two voltage and current channels, three current-range

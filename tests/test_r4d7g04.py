@@ -12,7 +12,7 @@ from eletechsup_modbus_library import (
     EletechsupDevice,
     Parity,
     RelationMode,
-    ResetUnitRequiredError,
+    ResetStyle,
     UnsupportedOperationError,
     ValueNotStoredError,
     ValueOutOfRangeError,
@@ -50,7 +50,9 @@ def test_family_declares_the_r4d7g04_quirks() -> None:
     assert family.address_writable is True
     assert family.address_applies_immediately is True
     assert family.has_product_id is False
-    assert family.reset_unit_id == 0xFF
+    assert family.reset_unit_id is None
+    assert family.reset_style is ResetStyle.SPEED_CODE
+    assert family.reset_code == 8
 
 
 def test_the_family_has_exactly_one_model() -> None:
@@ -269,10 +271,22 @@ async def test_address_outside_the_documented_range(
     assert writes == []
 
 
-async def test_factory_reset_uses_the_declared_unit(
+async def test_factory_reset_writes_speed_code_eight(mock_modbus_unit) -> None:
+    """The reset is code 8 in 0x00FE on the module address."""
+    device = EletechsupDevice(mock_modbus_unit, PROFILE)
+    writes = []
+    mock_modbus_unit.on_write(writes.append)
+
+    await device.async_factory_reset()
+
+    assert [(event.address, event.values) for event in writes] == [(0x00FE, [8])]
+    assert mock_modbus_unit.read_events == []
+
+
+async def test_factory_reset_ignores_the_reset_unit_parameter(
     mock_modbus_unit, mock_modbus_connection
 ) -> None:
-    """The reset goes to the unit id the family declares, not to the device address."""
+    """The signature stays for compatibility, but this family needs no special unit."""
     reset_unit = mock_modbus_connection.for_unit(0xFF)
     writes = []
     reset_unit.on_write(writes.append)
@@ -280,22 +294,20 @@ async def test_factory_reset_uses_the_declared_unit(
 
     await device.async_factory_reset(reset_unit=reset_unit)
 
-    assert [(event.address, event.values) for event in writes] == [(0x00FB, [0])]
+    assert writes == []
+    assert mock_modbus_unit.holding[0x00FE] == 8
     assert mock_modbus_unit.read_events == []
 
 
-async def test_factory_reset_without_the_declared_unit_is_refused(
-    device: EletechsupDevice, mock_modbus_unit
+async def test_factory_reset_does_not_touch_the_broadcast_register(
+    mock_modbus_unit, device: EletechsupDevice
 ) -> None:
-    """The error names the required address instead of calling the reset unsupported."""
-    writes = []
-    mock_modbus_unit.on_write(writes.append)
+    """0x00FB on the module address answers exception 02, so the reset never writes it."""
+    mock_modbus_unit.fail_write(0x00FB, ModbusExceptionError.from_code(2, "illegal address"))
 
-    with pytest.raises(ResetUnitRequiredError) as error:
-        await device.async_factory_reset()
-    assert error.value.unit_id == 0xFF
-    assert "0xFF" in str(error.value)
-    assert writes == []
+    await device.async_factory_reset()
+
+    assert mock_modbus_unit.holding[0x00FE] == 8
 
 
 async def test_relays_and_mask_stay_within_four_channels(
@@ -344,7 +356,7 @@ async def test_one_relay_is_written_as_a_coil(mock_modbus_unit, device: Eletechs
         ("relation", 9),
         ("return_time", 26),
         ("address", 0),
-        ("baudrate_code", 8),
+        ("baudrate_code", 9),
         ("parity_code", 3),
         ("factory_reset", 1),
     ],
@@ -451,15 +463,12 @@ async def test_correction_is_not_applied_twice_by_the_library(
     assert device.correction(2) == 2000
 
 
-async def test_correction_survives_a_factory_reset(
-    mock_modbus_unit, mock_modbus_connection
-) -> None:
-    """The reset frame touches 0x00FB only; the correction register stays as it was."""
+async def test_correction_survives_a_factory_reset(mock_modbus_unit) -> None:
+    """The speed-code reset leaves the correction registers alone."""
     mock_modbus_unit.holding[0x00C0] = 1250
-    reset_unit = mock_modbus_connection.for_unit(0xFF)
     device = EletechsupDevice(mock_modbus_unit, PROFILE)
 
-    await device.async_factory_reset(reset_unit=reset_unit)
+    await device.async_factory_reset()
 
     assert mock_modbus_unit.holding[0x00C0] == 1250
 
@@ -485,13 +494,3 @@ async def test_auto_report_periods_stay_independent(
     snapshot = device.settings_snapshot
     assert snapshot.auto_report_ai_seconds == 5
     assert snapshot.auto_report_di_seconds == 7
-
-
-async def test_reset_through_the_device_address_keeps_the_device_refusal(
-    mock_modbus_unit, device: EletechsupDevice
-) -> None:
-    """A unit bound to the device address is not special-cased: the device refusal surfaces."""
-    mock_modbus_unit.fail_write(0x00FB, ModbusExceptionError.from_code(2, "illegal address"))
-
-    with pytest.raises(ModbusExceptionError):
-        await device.async_factory_reset(reset_unit=mock_modbus_unit)

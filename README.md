@@ -64,9 +64,8 @@ await device.async_set_auto_report_ai(0)  # 0 disables the analog reports
 await device.async_set_auto_report_di(0)  # discrete reports have their own period
 
 new_address = await device.async_write_bus_address(5)  # applies immediately
-# The factory reset targets 0xFF, not the standard broadcast 0:
-reset_unit = connection.for_unit(0xFF)  # the caller owns the connection
-await device.async_factory_reset(reset_unit=reset_unit)
+# The factory reset is speed code 8 sent to the module address:
+await device.async_factory_reset()
 ```
 
 The N4VIA02 measures voltage and current on two channels and has no outputs. Its current range is a
@@ -97,12 +96,10 @@ resistance = device.analog_input(1)  # r0, in Ω
 await device.async_set_correction(0, 1000)  # one calibration point
 ```
 
-The factory reset of this family is documented as `FF 06 00 FB 00 00`; 0xFF is the address that
-frame targets, not the standard Modbus broadcast (0). `family_for("r4d7g04").reset_unit_id` tells the
-caller which address to bind. The caller passes a unit bound to that address for the one call — for
-example a temporary unit — and the library neither creates it nor imports Home Assistant. Without it
-the reset raises `ResetUnitRequiredError`, whose message names the required address, instead of
-writing the wrong frame.
+The factory reset of this family is speed code 8 in `0x00FE`, sent to the module address: it needs no
+special unit and reaches only the addressed module. The documented `FF 06 00 FB 00 00` frame also
+works, but it resets every module on the bus and is therefore not used. The `reset_unit` parameter
+stays in the signature for the families that need it; R4D7G04 ignores it.
 
 Writing the bus address is part of the same object, but only when the family allows it:
 `async_write_bus_address()` raises `UnsupportedOperationError` on 10IOAXX, where switches set the
@@ -196,8 +193,9 @@ dependency Home Assistant pins exactly (2026.10.1–2026.10.4 pin 4.12.4, so the
   The family declares the mapping, so callers pass `Parity.ODD` / `Parity.EVEN`.
 - Changing baud rate or parity is stored immediately but takes effect only after a power cycle.
 - The factory reset (`0x00FB`) is available as a method but is not exposed by the integration. On
-  R4D7G04 the documented frame targets 0xFF (not the standard broadcast 0), so the caller passes a
-  unit bound to that address to `async_factory_reset`.
+  R4D7G04 the reset is speed code 8 in `0x00FE` on the module address, so no special unit is needed;
+  a family that resets by a frame declares `family.reset_unit_id` when the frame targets another
+  address.
 
 Device facts, the register map and the differences between firmware versions are documented in
 [the library documentation](https://github.com/sergeyastakhov/eletechsup-modbus-library/blob/main/docs/10ioaxx/DEVICE-FACTS.md)

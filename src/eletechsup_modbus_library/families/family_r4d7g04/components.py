@@ -61,7 +61,8 @@ def _address(value: Any) -> int:
 
 
 def _baudrate_code(value: Any) -> int:
-    return _word(value, minimum=0, maximum=7)
+    """Accept 0-8: 8 is the factory reset, the public rate choice stops at 115200."""
+    return _word(value, minimum=0, maximum=8)
 
 
 def _parity_code(value: Any) -> int:

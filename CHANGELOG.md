@@ -15,6 +15,8 @@ profiles and absolute write-only calibration.
 - Reset is an address-based write to `0x00FB`; the factory defaults and the factory calibration apply
   only after a power cycle, the hardware `RES` behaves the same, re-writing the address and speed
   before the reboot does not preserve them, and the broadcast `0xFF` frame is not exposed.
+- `FC16` block writes are supported for `0x00FC`–`0x00FF`; a block that includes `0x00FB=0` resets the
+  module, so the whole `0x00FA`–`0x00FF` block is not written in one frame.
 - The undocumented block `0x00A0`–`0x00A3` is declared as a separate component and is not polled.
 - The 0–2 A profile was verified on a live module (scale to 2104 mA, saturation 2104); the 0–5 A
   profile still comes from the documentation.

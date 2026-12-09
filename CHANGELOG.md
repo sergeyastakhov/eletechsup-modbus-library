@@ -13,8 +13,8 @@ profiles and absolute write-only calibration.
 - Calibration on `0x0040`/`0x0041`/`0x0060`/`0x0061` is absolute and write-only; the library passes
   any 16-bit word, and the integration warns that a wrong value spoils the channel.
 - Reset is an address-based write to `0x00FB`; the factory defaults and the factory calibration apply
-  only after a power cycle, the hardware `RES` behaves the same, and the broadcast `0xFF` frame is not
-  exposed.
+  only after a power cycle, the hardware `RES` behaves the same, re-writing the address and speed
+  before the reboot does not preserve them, and the broadcast `0xFF` frame is not exposed.
 - The undocumented block `0x00A0`–`0x00A3` is declared as a separate component and is not polled.
 - The 0–2 A profile was verified on a live module (scale to 2104 mA, saturation 2104); the 0–5 A
   profile still comes from the documentation.

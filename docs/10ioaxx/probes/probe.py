@@ -1,4 +1,4 @@
-﻿"""Raw Modbus RTU probe for an Eletechsup 10IOAxx module on a serial port.
+"""Raw Modbus RTU probe for an Eletechsup 10IOAxx module on a serial port.
 
 Read-only by default. Every call returns the raw frames so the report can quote them.
 """
@@ -49,12 +49,16 @@ class Result:
         return [int.from_bytes(payload[i : i + 2], "big") for i in range(0, count - 1, 2)]
 
     def bits(self) -> list[bool] | None:
-        """Decode an FC01/FC02 response body into bits."""
+        """Decode an FC01/FC02 response body into bits.
+
+        Modbus packs coils starting from the least significant bit of the first
+        byte, so the first byte holds channels 0-7.
+        """
         if not self.ok or self.response[1] not in (0x01, 0x02):
             return None
         count = self.response[2]
         payload = self.response[3 : 3 + count]
-        value = int.from_bytes(payload, "big") if payload else 0
+        value = int.from_bytes(payload, "little") if payload else 0
         return [bool(value >> i & 1) for i in range(count * 8)]
 
     def exception_code(self) -> int | None:

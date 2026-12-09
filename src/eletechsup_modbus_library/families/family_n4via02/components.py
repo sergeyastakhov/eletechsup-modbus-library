@@ -65,14 +65,8 @@ def _reset(value: Any) -> int:
 
 
 def _correction(value: Any) -> int:
-    """Reject the two calibration values that destroy the channel."""
-    if value in (0, WORD_MAX):
-        message = (
-            "calibration 0 zeroes the channel and 65535 drives its slope to infinity; "
-            "neither can be recovered without a reference"
-        )
-        raise ValueError(message)
-    return _word(value, minimum=1, maximum=WORD_MAX - 1)
+    """Accept any 16-bit word: protecting the channel is the caller's decision."""
+    return _word(value, minimum=0, maximum=WORD_MAX)
 
 
 class N4VIA02Measurements(Component):

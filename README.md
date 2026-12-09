@@ -80,7 +80,7 @@ device = EletechsupDevice(unit, require_profile("N4VIA02 2 A"))
 await device.async_update_analog()  # two requests: 0x0000 x2 and 0x0020 x2
 current = device.analog_input(0)  # I1-/O1-, in mA, signed
 voltage = device.analog_input(2)  # I1±, in V
-await device.async_set_correction(0, 1200)  # "the current is 1200 mA now"; 0 and 65535 are refused
+await device.async_set_correction(0, 1200)  # wrong values spoil the channel
 ```
 
 The temperature readers expose temperature and resistance as analog channels. Corrections are
@@ -184,9 +184,13 @@ dependency Home Assistant pins exactly (2026.10.1–2026.10.4 pin 4.12.4, so the
 - N4VIA02 reads currents from `0x0000`–`0x0001` and voltages from `0x0020`–`0x0021` in two requests: a
   request through the gap is refused with exception 02, and a single read of an odd address returns the
   even neighbour. Current is signed (1 mA per unit), voltage unsigned (0.01 V). Calibration on
-  `0x0040`/`0x0041`/`0x0060`/`0x0061` is an absolute value written without read-back; 0 and 65535 are
-  refused because they destroy the channel. The undocumented block `0x00A0`–`0x00A3` is not polled and
-  is readable through the family layout for diagnostics.
+  `0x0040`/`0x0041`/`0x0060`/`0x0061` is an absolute value written without read-back; the library
+  passes any 16-bit word, and the integration warns that a wrong value spoils the channel. The
+  undocumented block `0x00A0`–`0x00A3` is not polled and is readable through the family layout for
+  diagnostics.
+- N4VIA02 resets on its own address (`0x00FB=0`); the factory defaults (address 1, 9600 8N1, delay 0)
+  apply only after a power cycle, so `async_factory_reset()` does not verify the result. The broadcast
+  `0xFF` frame is not needed and is not exposed.
 - Parity codes differ between families: 10IOAXX uses 1 for odd and 2 for even, R4D7G04 the opposite.
   The family declares the mapping, so callers pass `Parity.ODD` / `Parity.EVEN`.
 - Changing baud rate or parity is stored immediately but takes effect only after a power cycle.

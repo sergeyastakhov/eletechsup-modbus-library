@@ -10,8 +10,10 @@ profiles and absolute write-only calibration.
   the module has no Product ID register.
 - Currents are read from `0x0000`–`0x0001` and voltages from `0x0020`–`0x0021` in two requests: the
   map has no gap-free window, and a single read of an odd address returns its even neighbour.
-- Calibration on `0x0040`/`0x0041`/`0x0060`/`0x0061` is absolute and write-only; the field validator
-  refuses 0 and 65535 before a frame because either destroys the channel.
+- Calibration on `0x0040`/`0x0041`/`0x0060`/`0x0061` is absolute and write-only; the library passes
+  any 16-bit word, and the integration warns that a wrong value spoils the channel.
+- Reset is an address-based write to `0x00FB`; the factory defaults apply only after a power cycle,
+  and the broadcast `0xFF` frame is not exposed.
 - The undocumented block `0x00A0`–`0x00A3` is declared as a separate component and is not polled.
 - The 0–2 A profile was verified on a live module (scale to 2104 mA, saturation 2104); the 0–5 A
   profile still comes from the documentation.

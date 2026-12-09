@@ -10,7 +10,6 @@ from eletechsup_modbus_library import (
     CorrectionKind,
     EletechsupDevice,
     Parity,
-    ResetUnitRequiredError,
     UnsupportedOperationError,
     UnsupportedValueError,
     ValueOutOfRangeError,
@@ -48,7 +47,7 @@ def test_family_declares_the_n4via02_quirks() -> None:
     assert family.address_applies_immediately is True
     assert family.has_product_id is False
     assert family.has_service_block is True
-    assert family.reset_unit_id == 0xFF
+    assert family.reset_unit_id is None
     assert family.correction is CorrectionKind.ABSOLUTE
     assert family.correction_readback is False
 
@@ -196,17 +195,17 @@ async def test_correction_is_one_write_without_readback(
 
 
 @pytest.mark.parametrize("value", [0, 0xFFFF])
-async def test_dangerous_calibration_values_never_reach_the_bus(
+async def test_calibration_accepts_any_register_word(
     device: EletechsupDevice, mock_modbus_unit, value: int
 ) -> None:
-    """Zero zeroes the channel and 65535 sends the slope to infinity."""
+    """The library passes every 16-bit word; guarding the channel is the caller's job."""
     writes = []
     mock_modbus_unit.on_write(writes.append)
 
-    with pytest.raises(ValueError, match="calibration"):
-        await device.async_set_correction(0, value)
+    await device.async_set_correction(0, value)
 
-    assert writes == []
+    assert [(event.address, event.values) for event in writes] == [(0x0040, [value])]
+    assert mock_modbus_unit.read_events == []
 
 
 @pytest.mark.parametrize("value", [-1, 0x10000])
@@ -257,6 +256,21 @@ async def test_auto_report_is_written_and_verified(
     assert mock_modbus_unit.holding[0x00FA] == 5
     assert mock_modbus_unit.read_events[-1].address == 0x00FA
     assert mock_modbus_unit.read_events[-1].count == 6
+
+
+async def test_polling_never_writes_the_auto_report_register(
+    mock_modbus_unit, device: EletechsupDevice
+) -> None:
+    """The library does not switch the report off by itself; only the caller decides."""
+    mock_modbus_unit.holding[0x00FA] = 10
+    writes = []
+    mock_modbus_unit.on_write(writes.append)
+
+    await device.async_update_settings()
+    await device.async_update_analog()
+
+    assert writes == []
+    assert mock_modbus_unit.holding[0x00FA] == 10
 
 
 @pytest.mark.parametrize("value", [-1, 256])
@@ -367,21 +381,16 @@ async def test_service_block_is_read_only_on_demand(
     ]
 
 
-async def test_factory_reset_needs_the_broadcast_unit(
-    mock_modbus_unit, mock_modbus_connection
-) -> None:
-    """The documented reset frame targets 0xFF, not the device address."""
+async def test_factory_reset_uses_the_module_address(mock_modbus_unit) -> None:
+    """The address frame works, so the broadcast 0xFF unit is not needed."""
     device = EletechsupDevice(mock_modbus_unit, PROFILE)
-
-    with pytest.raises(ResetUnitRequiredError):
-        await device.async_factory_reset()
-
-    reset_unit = mock_modbus_connection.for_unit(0xFF)
     writes = []
-    reset_unit.on_write(writes.append)
-    await device.async_factory_reset(reset_unit=reset_unit)
+    mock_modbus_unit.on_write(writes.append)
+
+    await device.async_factory_reset()
 
     assert [(event.address, event.values) for event in writes] == [(0x00FB, [0])]
+    assert mock_modbus_unit.read_events == []
 
 
 async def test_register_validators_reject_bad_types_and_overflow(

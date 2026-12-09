@@ -69,8 +69,9 @@ await device.async_factory_reset()
 ```
 
 The N4VIA02 measures voltage and current on two channels and has no outputs. Its current range is a
-profile chosen from the board marking (the shunt and the soldered jumper), and its calibration is a
-single absolute value written without read-back:
+profile chosen from the model marking; the shunt value and the soldered jumper are an undocumented
+fallback for a worn-off marking, not a contract. Calibration is a single absolute value written
+without read-back:
 
 ```python
 from eletechsup_modbus_library import EletechsupDevice, require_profile

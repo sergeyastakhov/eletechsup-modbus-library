@@ -1,0 +1,113 @@
+# JQC-T78.pdf — официальный datasheet реле JQC-T78
+
+Текст распознан из `sources/JQC-T78.pdf` (исходное имя `C50401231.pdf`). Файл создан
+автоматически; правки в него не вносятся, живой документ — `../RELAYS.md`.
+
+--- page 1 ---
+PCB 继电器 JQC-T78产品规格书
+● 20A switching capability
+● Small size auto relay
+● Size 15.6mm×12.2mm×13.7mm（长*宽*高）
+ORDERING CODE 定购代码
+声 明：本产品规格书仅供客户使用时参考，如有更改，恕不另行通知。
+JQC -T78 - DC24V- A
+1 2 3
+1. Relay Model 继电器型号JQC-T78
+2. Coil Nominal Voltage 线圈额定电压
+5,6，9,12,24，48VDC
+3. 触点转换形式
+Z: Form C H: Form A D:Form B  2A:桥式动合触点形式
+COIL DATA 线圈参数 (at 20℃ )
+Nominal Voltage 额定电压(VDC) 5 6 9 12 24
+Coil Resistance 线圈阻值(Ω±10%) 70 100 225 400 1600
+0.36WRated Current 额定电流 (mA) 71.4 60 40 30 15
+Max Operate Voltage 最大吸合电压(VDC) 3.75 4.5 6.75 9 18
+Min Release Voltage 最小释放电压(VDC) 0.40 0.48 0.72 0.96 1.92
+Coil Resistance 线圈阻值(Ω±10%) 42 60 135 240 960
+0.6WRated Current 额定电流 (mA) 119 100 66.7 50 25
+Max Operate Voltage 最大吸合电压(VDC) 3.25 3.9 5.85 7.8 15.6
+Min Release Voltage 最小释放电压(VDC) 0.40 0.48 0.72 0.96 1.92
+Coil Resistance 线圈阻值(Ω±10%) 31 45 100 180 720
+0.8WRated Current 额定电流 (mA) 161.3 133.3 88.9 66.7 33.3
+Max Operate Voltage 最大吸合电压(VDC) 3.25 3.9 5.85 7.8 15.6
+Min Release Voltage 最小释放电压(VDC) 0.40 0.48 0.72 0.96 1.92
+Max ApplicableVoltage 最大过载电压 70℃时额定电压的 130%，23℃时额定电压的 170%
+CONTACT DATA 触点参数
+Contact Form 触点形式 1H/1Z/1B/2A
+Contact Material 触点材料 AgSnO2In2O3
+Load 负载 Resistive load(COSФ=1)
+Contact Ratings 触点负载 20A 125VAC
+20A 14VDC
+Minimum load 最小负载 100mA 5VDC
+Max Switching Voltage 最大转换电压 250VAC/14VDC
+Max Switching Current 最大转换电流 25A
+Max Switching Power 最大转换功率 2500VA/280W
+Contact Resistance 接触电阻 100mΩMax at 6VDC 1A
+Life Expectancy 寿命
+Electrical 电气寿命 : 100,000 Operations(at30Operations/minute)
+Mechanical 机械寿命 : 10,000,000 Operations(at300Operations/minute)
+
+--- page 2 ---
+CHARACTERISTICS DATA 性能参数
+Insulation Resistance 绝缘阻值 100MΩMin at 500VDC
+Dielectric Strength Between Open Contacts 触点间耐压 500VAC(for one minute)
+Between Contacts and coil 触点与线圈间耐压 500VAC(for one minute)
+Operate Time 吸合时间 10ms
+Release Time 释放时间 5ms
+Temperature Range 环境温度 -40℃ to+85℃
+Shock Resistance 冲击
+Operating Extremes 动作极限 : 10G
+Damage Limits 破坏极限 : 100G
+Vibration Resistance 振动 10-55Hz, 1.5mm
+Max. switching frequency 最大转换频率 Mechanical:18,000operations/hr
+Electrical:1,800operations/hr
+Humidity 湿度 35-85%
+Weight 重量 Approx 6g
+ENGINEERING DATA
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+设计参数
+OVERALL AND MOUNTING DIMENSIONS 安装图
+ 
+ 
+ 
+ 
+ 
+
+--- page 3 ---
+备注：1）产品部分外形尺寸中未注尺寸公差：当外形尺寸≤ 1mm 时，公差为 ±0.2mm；
+当外形尺寸在 1~5mm 时，公差为 ±0.3mm；
+当外形尺寸＞ 5mm 时，公差为 ±0.4mm。
+2）安装孔尺寸中未注尺寸公差均为 ±0.1mm。
+
+--- page 4 ---
+   其他  Others
+1、规格书内的各项性能参数是基于标准测试条件下测得的初始值。
+All the performance data listed in the datasheet are the initial values tested under standard testing 
+condition.
+2、非塑封继电器需要防止助焊剂或污染物进入继电器。
+Unsealed relays should be hand soldered to avoid flux contamination of the relay.
+3、避免在强磁场条件下使用继电器，外界强磁场会造成继电器动作和释放等参数发生变化。
+To avoid using relays under strong magnetic field because it will change the parameters of relay 
+such as pull-in and drop-out voltage.
+4、为了保持继电器的性能，请注意不要使继电器掉落或受到强冲击。掉落后的继电器建议不再使用。
+To maintain the performances of relays, please do not make the relay drop or be shocked strongly.
+Suggest that the relays dropped not be used.
+

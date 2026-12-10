@@ -9,7 +9,7 @@ import eletechsup_modbus_library as library
 from eletechsup_modbus_library import (
     FAMILY_RYR,
     ChannelOutOfRangeError,
-    ControlCommand,
+    DOControlCommand,
     EletechsupDevice,
     Parity,
     UnsupportedOperationError,
@@ -25,10 +25,11 @@ from eletechsup_modbus_library.families.family_ryr import RYRLayout, RYRState16,
 MODELS = [("RYR404A", 4), ("RYR408B", 8), ("RYR416C", 16), ("RYR432D", 32)]
 
 
-def test_public_api_has_generic_commands_only() -> None:
-    """The device API exposes ControlCommand, not a family-specific enum."""
-    assert library.ControlCommand is ControlCommand
-    assert "ControlCommand" in library.__all__
+def test_public_api_has_do_commands_only() -> None:
+    """The device API exposes DOControlCommand, not a family-specific enum."""
+    assert library.DOControlCommand is DOControlCommand
+    assert "DOControlCommand" in library.__all__
+    assert "ControlCommand" not in library.__all__
     assert "RYRCommand" not in library.__all__
     assert not hasattr(library, "RYRCommand")
     assert "RYRCommand" not in family_ryr.__all__
@@ -189,20 +190,20 @@ async def test_one_coil_write_does_not_touch_neighbours(mock_modbus_unit, writes
 @pytest.mark.parametrize(
     ("command", "code"),
     [
-        (ControlCommand.ON, 0x0100),
-        (ControlCommand.OFF, 0x0200),
-        (ControlCommand.TOGGLE, 0x0300),
-        (ControlCommand.INTERLOCK, 0x0400),
-        (ControlCommand.MOMENTARY, 0x0500),
+        (DOControlCommand.ON, 0x0100),
+        (DOControlCommand.OFF, 0x0200),
+        (DOControlCommand.TOGGLE, 0x0300),
+        (DOControlCommand.INTERLOCK, 0x0400),
+        (DOControlCommand.MOMENTARY, 0x0500),
     ],
 )
 async def test_channel_commands_write_the_channel_register(
-    mock_modbus_unit, writes: list, command: ControlCommand, code: int
+    mock_modbus_unit, writes: list, command: DOControlCommand, code: int
 ) -> None:
     """Every plain command is one FC06 frame to the register named by the channel."""
     device = make_device(mock_modbus_unit, "RYR416C")
 
-    await device.async_send_channel_command(3, command)
+    await device.async_send_digital_output_command(3, command)
 
     assert [
         (event.register_type, event.address, event.values, event.function_code) for event in writes
@@ -214,7 +215,7 @@ async def test_momentary_does_not_read_the_mask(mock_modbus_unit, writes: list) 
     """A command whose effect appears later is not confirmed by an immediate read."""
     device = make_device(mock_modbus_unit, "RYR416C")
 
-    await device.async_send_channel_command(0, ControlCommand.MOMENTARY)
+    await device.async_send_digital_output_command(0, DOControlCommand.MOMENTARY)
 
     assert len(writes) == 1
     assert mock_modbus_unit.read_events == []
@@ -227,7 +228,7 @@ async def test_delay_packs_seconds_into_the_low_byte(
     """The delayed command is 0x0600 OR seconds and is sent once."""
     device = make_device(mock_modbus_unit, "RYR408B")
 
-    await device.async_send_channel_command(1, ControlCommand.DELAY, delay_seconds=seconds)
+    await device.async_send_digital_output_command(1, DOControlCommand.DELAY, delay_seconds=seconds)
 
     assert [(event.address, event.values) for event in writes] == [(1, [value])]
     assert mock_modbus_unit.read_events == []
@@ -241,7 +242,9 @@ async def test_delay_outside_zero_to_255_is_rejected_before_a_frame(
     device = make_device(mock_modbus_unit, "RYR408B")
 
     with pytest.raises(ValueOutOfRangeError) as error:
-        await device.async_send_channel_command(1, ControlCommand.DELAY, delay_seconds=seconds)
+        await device.async_send_digital_output_command(
+            1, DOControlCommand.DELAY, delay_seconds=seconds
+        )
 
     assert (error.value.field, error.value.minimum, error.value.maximum) == (
         "delay seconds",
@@ -256,7 +259,7 @@ async def test_delay_requires_delay_seconds(mock_modbus_unit, writes: list) -> N
     device = make_device(mock_modbus_unit, "RYR408B")
 
     with pytest.raises(ValueError, match="requires delay_seconds"):
-        await device.async_send_channel_command(1, ControlCommand.DELAY)
+        await device.async_send_digital_output_command(1, DOControlCommand.DELAY)
 
     assert writes == []
 
@@ -266,7 +269,7 @@ async def test_other_commands_reject_delay_seconds(mock_modbus_unit, writes: lis
     device = make_device(mock_modbus_unit, "RYR408B")
 
     with pytest.raises(ValueError, match="only valid with DELAY"):
-        await device.async_send_channel_command(1, ControlCommand.ON, delay_seconds=2)
+        await device.async_send_digital_output_command(1, DOControlCommand.ON, delay_seconds=2)
 
     assert writes == []
 
@@ -275,45 +278,38 @@ async def test_raw_command_value_is_rejected_before_a_frame(mock_modbus_unit, wr
     """A raw register code is not part of the family-independent API."""
     device = make_device(mock_modbus_unit, "RYR416C")
 
-    with pytest.raises(ValueError, match="ControlCommand"):
-        await device.async_send_channel_command(0, 0x0900)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="DOControlCommand"):
+        await device.async_send_digital_output_command(0, 0x0900)  # type: ignore[arg-type]
 
     assert writes == []
 
 
 @pytest.mark.parametrize(
-    ("command", "value"), [(ControlCommand.ALL_ON, 0x0700), (ControlCommand.ALL_OFF, 0x0800)]
+    ("command", "value"),
+    [(DOControlCommand.ALL_ON, 0x0700), (DOControlCommand.ALL_OFF, 0x0800)],
 )
-async def test_global_commands_write_channel_zero(
-    mock_modbus_unit, writes: list, command: ControlCommand, value: int
+@pytest.mark.parametrize("channel", [0, 5])
+async def test_global_commands_are_written_to_the_chosen_channel(
+    mock_modbus_unit,
+    writes: list,
+    command: DOControlCommand,
+    value: int,
+    channel: int,
 ) -> None:
-    """The global command uses the canonical channel 0, whatever the model."""
+    """The caller chooses the channel; the firmware applies the command globally."""
     device = make_device(mock_modbus_unit, "RYR416C")
 
-    await device.async_send_global_command(command)
+    await device.async_send_digital_output_command(channel, command)
 
-    assert [(event.address, event.values) for event in writes] == [(0, [value])]
+    assert [(event.address, event.values) for event in writes] == [(channel, [value])]
     assert mock_modbus_unit.read_events == []
 
 
-async def test_global_command_rejects_a_channel_command(mock_modbus_unit, writes: list) -> None:
-    """ON in the global API would be ambiguous, so the two sets do not overlap."""
+async def test_global_command_has_no_separate_method(mock_modbus_unit) -> None:
+    """There is one command path; the caller passes the channel explicitly."""
     device = make_device(mock_modbus_unit, "RYR416C")
 
-    with pytest.raises(UnsupportedOperationError):
-        await device.async_send_global_command(ControlCommand.ON)
-
-    assert writes == []
-
-
-async def test_channel_command_rejects_a_global_command(mock_modbus_unit, writes: list) -> None:
-    """ALL_ON through a channel API would still be global, so it is refused."""
-    device = make_device(mock_modbus_unit, "RYR416C")
-
-    with pytest.raises(UnsupportedOperationError):
-        await device.async_send_channel_command(0, ControlCommand.ALL_ON)
-
-    assert writes == []
+    assert not hasattr(device, "async_send_global_command")
 
 
 async def test_settings_are_read_as_five_registers(mock_modbus_unit) -> None:
@@ -444,7 +440,7 @@ async def test_channel_bounds_hold_on_every_model(
         with pytest.raises(ChannelOutOfRangeError):
             await device.async_set_digital_output(channel, on=True)
         with pytest.raises(ChannelOutOfRangeError):
-            await device.async_send_channel_command(channel, ControlCommand.ON)
+            await device.async_send_digital_output_command(channel, DOControlCommand.ON)
 
     assert writes == []
 
@@ -479,9 +475,9 @@ async def test_a_mask_layout_has_no_commands(mock_modbus_unit) -> None:
     device = EletechsupDevice(mock_modbus_unit, require_profile("10IOA04"))
 
     with pytest.raises(UnsupportedOperationError):
-        await device.layout.send_channel_command(0, ControlCommand.ON)
-    with pytest.raises(UnsupportedOperationError):
-        await device.layout.send_global_command(ControlCommand.ALL_ON)
+        await device.async_send_digital_output_command(0, DOControlCommand.ON)
+
+    assert not hasattr(device, "async_send_global_command")
 
 
 async def test_a_family_can_write_parity_but_not_speed(mock_modbus_unit, writes: list) -> None:

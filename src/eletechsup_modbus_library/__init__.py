@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Final
 
-from .commands import ControlCommand
+from .commands import DOControlCommand
 from .const import (
     BAUDRATE_CODES,
     BAUDRATES,
@@ -111,8 +111,8 @@ __all__ = [
     "PROFILES",
     "AnalogChannel",
     "ChannelOutOfRangeError",
-    "ControlCommand",
     "CorrectionKind",
+    "DOControlCommand",
     "DeviceFamily",
     "DeviceProfile",
     "EletechsupDevice",

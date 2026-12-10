@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Final
 
 from modbus_connection.model import Device
 
-from .commands import ControlCommand
+from .commands import DOControlCommand
 from .const import (
     BAUDRATE_CODES,
     FACTORY_RESET_VALUE,
@@ -268,30 +268,28 @@ class EletechsupDevice(Device):
         self._check_output(channel)
         await self.layout.write_digital_output(channel, on=on)
 
-    async def async_send_channel_command(
+    async def async_send_digital_output_command(
         self,
         channel: int,
-        command: ControlCommand,
+        command: DOControlCommand,
         *,
         delay_seconds: int | None = None,
     ) -> None:
-        """Send a family-independent command to one channel's command register.
+        """Send a family-independent command to a digital output.
 
-        The layout maps ``ControlCommand`` to the family's own code, so this
+        The layout maps ``DOControlCommand`` to the family's own code, so this
         method stays the same for RYR and the command-based families that
-        follow. A family that does not offer the command refuses it before a
-        frame. Commands that change state asynchronously -- momentary,
+        follow. ``ALL_ON`` and ``ALL_OFF`` are documented for channel 1
+        (one-based; register 0 here) but affect all outputs; they are written
+        to the channel passed here, so the caller decides which register
+        carries them. A family that does not offer the command refuses it
+        before a frame. Commands that change state asynchronously -- momentary,
         interlock and delay -- are not verified by a read; the next state poll
         shows the result.
         """
-        self._check_command(command)
+        self._check_do_command(command)
         self._check_output(channel)
-        await self.layout.send_channel_command(channel, command, delay_seconds=delay_seconds)
-
-    async def async_send_global_command(self, command: ControlCommand) -> None:
-        """Send an all-on or all-off command through the canonical channel 0."""
-        self._check_command(command)
-        await self.layout.send_global_command(command)
+        await self.layout.send_digital_output_command(channel, command, delay_seconds=delay_seconds)
 
     async def async_write_digital_outputs_mask(self, mask: int) -> None:
         """Write the whole output mask in one register write and verify it.
@@ -542,10 +540,10 @@ class EletechsupDevice(Device):
             raise ChannelOutOfRangeError(channel, limit)
 
     @staticmethod
-    def _check_command(command: object) -> None:
-        """Reject a value that is not a generic control command."""
-        if not isinstance(command, ControlCommand):
-            message = f"expected a ControlCommand, got {command!r}"
+    def _check_do_command(command: object) -> None:
+        """Reject a value that is not a generic digital-output command."""
+        if not isinstance(command, DOControlCommand):
+            message = f"expected a DOControlCommand, got {command!r}"
             raise ValueError(message)
 
     @staticmethod

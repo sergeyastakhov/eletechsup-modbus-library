@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from eletechsup_modbus_library.commands import ControlCommand
+from eletechsup_modbus_library.commands import DOControlCommand
 from eletechsup_modbus_library.const import COIL_OUTPUT_START, HOLDING_OUTPUTS
 from eletechsup_modbus_library.errors import (
     ChannelOutOfRangeError,
@@ -13,7 +13,7 @@ from eletechsup_modbus_library.errors import (
 )
 from eletechsup_modbus_library.layouts import Layout
 
-from .commands import CHANNEL_CODES, GLOBAL_CODES
+from .commands import COMMAND_CODES
 from .components import RYRSettings, RYRState16, RYRState32
 from .constants import RYR_MAX_DELAY_SECONDS, RYR_MAX_SINGLE_MASK_OUTPUTS
 
@@ -52,23 +52,30 @@ class RYRLayout(Layout):
             return
         await self._unit.write_register(HOLDING_OUTPUTS, mask)
 
-    async def send_channel_command(
-        self, channel: int, command: ControlCommand, *, delay_seconds: int | None = None
+    async def send_digital_output_command(
+        self,
+        channel: int,
+        command: DOControlCommand,
+        *,
+        delay_seconds: int | None = None,
     ) -> None:
-        """Write one command to the channel's command register.
+        """Write one command to the chosen channel's command register.
 
         The generic command is mapped to the RYR code here. A delayed command
         packs its delay into the low byte and requires ``delay_seconds``; every
-        other command refuses it. The write is not read back: momentary,
-        interlock and delay change the relay later.
+        other command refuses it. ``ALL_ON`` and ``ALL_OFF`` are documented for
+        channel 1 (one-based; register 0 here) but the firmware accepts them
+        from any channel, so they are written to the channel the caller chose.
+        The write is not read back: momentary, interlock, delay and the global
+        commands change the relay later or at once.
         """
         if not 0 <= channel < self._profile.digital_outputs:
             raise ChannelOutOfRangeError(channel, self._profile.digital_outputs)
         command = self._require_command(command)
-        code = CHANNEL_CODES.get(command)
+        code = COMMAND_CODES.get(command)
         if code is None:
             raise UnsupportedOperationError(self._profile.model, f"command {command.value!r}")
-        if command is ControlCommand.DELAY:
+        if command is DOControlCommand.DELAY:
             if delay_seconds is None:
                 message = "DELAY requires delay_seconds"
                 raise ValueError(message)
@@ -80,19 +87,11 @@ class RYRLayout(Layout):
             value = code
         await self._unit.write_register(COIL_OUTPUT_START + channel, value)
 
-    async def send_global_command(self, command: ControlCommand) -> None:
-        """Write all-on or all-off to channel 0, the canonical global register."""
-        command = self._require_command(command)
-        code = GLOBAL_CODES.get(command)
-        if code is None:
-            raise UnsupportedOperationError(self._profile.model, f"command {command.value!r}")
-        await self._unit.write_register(COIL_OUTPUT_START, code)
-
     @staticmethod
-    def _require_command(command: object) -> ControlCommand:
+    def _require_command(command: object) -> DOControlCommand:
         """Return a generic command, rejecting a raw code or unknown value."""
-        if not isinstance(command, ControlCommand):
-            message = f"expected a ControlCommand, got {command!r}"
+        if not isinstance(command, DOControlCommand):
+            message = f"expected a DOControlCommand, got {command!r}"
             raise ValueError(message)
         return command
 

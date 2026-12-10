@@ -11,19 +11,19 @@ registers and a five-register settings block.
   one 32-bit value; a whole-mask write is one FC06 register write, or one FC16 write of two registers
   on RYR432D, and is confirmed by reading the state.
 - A single relay is one FC05 coil write, so neighbouring relays are never rewritten.
-- `ControlCommand` names the family-independent control commands: `ON`, `OFF`, `TOGGLE`, `INTERLOCK`,
-  `MOMENTARY`, `DELAY` and the global `ALL_ON`/`ALL_OFF`. The RYR layout maps them to its own register
-  codes (`DELAY` becomes `0x0600 | seconds`, 0–255); the family-specific mapping is not part of the
-  public API. The public methods are `async_send_channel_command()` and `async_send_global_command()`;
-  global commands use the canonical channel 0. Commands are not read back, because momentary,
-  interlock and delay change state later.
+- `DOControlCommand` names the family-independent digital-output commands: `ON`, `OFF`, `TOGGLE`,
+  `INTERLOCK`, `MOMENTARY`, `DELAY` and the global `ALL_ON`/`ALL_OFF`. The RYR layout maps them to its
+  own register codes (`DELAY` becomes `0x0600 | seconds`, 0–255); the family-specific mapping is not
+  part of the public API. The public method is `async_send_digital_output_command()`; the caller
+  passes the channel, including for the global commands, which are documented on channel 1 but affect
+  all outputs. Commands are not read back, because momentary, interlock and delay change state later.
 - Settings are one request for `0x00FB`–`0x00FF`: reset, return time, address, speed and parity. The
   return time counts 40 ms steps up to 25; parity is 0 none, 1 even, 2 odd. Address and speed come
   from DIP switches and are read-only. Reset writes 0 to `0x00FB` on the module address; the broadcast
   `0xFF` reset is not exposed.
 - `DeviceFamily` gains `baudrate_writable` (default `True`). A family with DIP speed refuses
   `async_write_link_settings(baudrate=...)` before a frame while parity remains writable.
-- `Layout` gains optional `send_channel_command()` and `send_global_command()`; the default raises
+- `Layout` gains optional `send_digital_output_command()`; the default raises
   `UnsupportedOperationError`, so mask families keep their typed refusal.
 - RYR404A, RYR408B and RYR416C were checked on live modules; RYR432D is documented only, and its
   32-bit mask is covered by mock tests. Contacts of 408B/416C and the exact momentary/delay timing

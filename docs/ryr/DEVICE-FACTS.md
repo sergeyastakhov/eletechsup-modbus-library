@@ -5,6 +5,10 @@
 [`RESEARCH-LOG.md`](RESEARCH-LOG.md). Материалы — `sources/`, распознанный текст — `extracted-text/`.
 План проверки — [`BENCH-PLAN.md`](BENCH-PLAN.md).
 
+![Модули RYR: RYR416C, RYR408B, RYR432D и RYR404A](images/ryr-family.png)
+
+На фото: RYR416C (16 реле), RYR408B (8), RYR432D (32) и RYR404A (4).
+
 ## 1. Модели
 
 | Модель | Реле | Контакты | Плата, мм | С DIN-боксом, г |

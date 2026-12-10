@@ -1,0 +1,244 @@
+# JQC-3FF-S-Z.pdf — паспорт реле Tongling JQC-3FF
+
+Текст распознан из `sources/JQC-3FF-S-Z.pdf`. Файл создан автоматически; правки в него не вносятся,
+живой документ — `../RELAYS.md`.
+
+--- page 1 ---
+ 
+  
+ 
+ 
+ORDERING CODE 
+1. Relay M odel  JQC-T73
+2. S: sealed  
+3. Z: Form C  H: Form A   D: Form B                     
+JQC - 3FF - S - H  
+  1               2   3            
+ 
+ 
+ 
+COIL DATA (at 20 °C)
+Nominal Voltage (VDC)
+Coil Resistance  (Ω± 10%)  
+Rated Current (mA)
+M ax Operate Voltage (VDC)
+M in Release Voltage (VDC)
+M ax ApplicableVoltage 130% of nominal voltage at 70 °C     170% of nominal voltage at 23 °C
+3
+25
+120
+2.25
+0.15
+5
+69
+71.4
+3.75
+0.25
+6
+100
+60
+4.5
+0.3
+9
+225
+40
+6.75
+0.45
+12
+400
+30
+9
+0.6
+18
+900
+20
+13.5
+0.9
+24
+1600
+15
+18
+1.2
+48
+6400
+7.5
+36
+2.4
+0.36W
+ 
+ 
+CONTACT DATA 
+Contact  Form 
+Contact  M aterial 
+Load 
+Contact  Ratings 
+M inimum load  
+M ax Switching Voltage
+M ax Switching Current
+M ax Switching Power 
+Contact Resistance 
+Life Expectancy  
+1H/ 1Z
+Silver Alloy
+Resistive load(COSФ= 1)
+10A 250vac
+15A 125vac
+100mA 5VDC
+250VAC/ 30VDC
+15A
+2770VA/ 240W
+100mΩM ax           at 6VDC 1A
+Electrical  : 100,000  Operations(at30Operations/ minute) 
+M echanical : 10,000,000 Operations(at300Operations/ minute)
+10A 28vdc
+
+--- page 2 ---
+ 
+  
+ 
+CHARACTERISTICS DATA 
+Insulation Resistance 
+Dielectric Strength Between Open Contacts 
+Between Contacts and coil 
+Operate Time
+Release Time
+Temperature Range
+Shock Resistance
+Vibration Resistance
+M ax. switching frequency
+Humidity
+Weight
+Safety Standard
+100M ΩM in at 500VDC
+750VAC(50/ 60Hz for one minute)
+1500VAC(50/ 60Hz for one minute)
+10ms
+5ms
+-40 °C to+ 85 °C
+Operating Extremes: 10G
+Damage Limits: 100G
+10-55Hz, 1.5mm
+M echanical: 18,000 operations/ hr
+Electrical: 1,800 operations/ hr
+40-85%
+Approx 10g
+CQC UL SGS TUV
+ 
+ 
+ENGINEERING DATA 
+ 
+ 
+ 
+OVERALL AND MOUNTING DIMENSIONS 
+ 
+ 
+
+--- page 3 ---
+ 
+  
+ 
+CQC 
+ 
+ 
+
+--- page 4 ---
+ 
+  
+ 
+ 
+ 
+ 
+
+--- page 5 ---
+ 
+  
+ 
+SGS 
+ 
+ 
+
+--- page 6 ---
+ 
+  
+ 
+ 
+
+--- page 7 ---
+ 
+  
+ 
+ 
+
+--- page 8 ---
+ 
+  
+ 
+ 
+
+--- page 9 ---
+ 
+  
+ 
+ 
+
+--- page 10 ---
+ 
+  
+ 
+ 
+
+--- page 11 ---
+ 
+  
+ 
+ 
+
+--- page 12 ---
+ 
+  
+ 
+ 
+
+--- page 13 ---
+ 
+  
+ 
+TUV
+ 
+ 
+ 
+
+--- page 14 ---
+ 
+  
+ 
+ 
+ 
+ 
+
+--- page 15 ---
+ 
+  
+ 
+ 
+ 
+ 
+ 
+
+--- page 16 ---
+ 
+  
+ 
+ 
+UL 
+ 
+ 
+ 
+
+--- page 17 ---
+ 
+  
+ 
+ 
+ 
+ 

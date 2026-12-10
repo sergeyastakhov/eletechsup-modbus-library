@@ -10,6 +10,8 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING
 
+from .errors import UnsupportedOperationError
+
 if TYPE_CHECKING:
     from modbus_connection import ModbusUnit
     from modbus_connection.model import Component
@@ -63,6 +65,20 @@ class Layout(ABC):
     @abstractmethod
     async def write_digital_outputs_mask(self, mask: int) -> None:
         """Write every digital output at once, if the family allows it."""
+
+    async def send_channel_command(
+        self,
+        channel: int,  # noqa: ARG002
+        command: int,  # noqa: ARG002
+        *,
+        delay_seconds: int | None = None,  # noqa: ARG002
+    ) -> None:
+        """Send a command to one channel, if the family has command registers."""
+        raise UnsupportedOperationError(self._profile.model, "channel command")
+
+    async def send_global_command(self, command: int) -> None:  # noqa: ARG002
+        """Send an all-on or all-off command, if the family has one."""
+        raise UnsupportedOperationError(self._profile.model, "global command")
 
 
 __all__ = ["Layout"]

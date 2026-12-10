@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.10.0 - 2026-12-10
+
+The RYR relay line is supported: 4/8/16/32 relays without inputs, a state mask, coils, command
+registers and a five-register settings block.
+
+- New family `ryr` with profiles `RYR404A` (4), `RYR408B` (8), `RYR416C` (16) and `RYR432D` (32).
+  There is no Product ID register, so the model comes from the board marking.
+- State is read from `0x0080`, plus `0x0081` on RYR432D. `digital_outputs_mask` joins both words into
+  one 32-bit value; a whole-mask write is one FC06 register write, or one FC16 write of two registers
+  on RYR432D, and is confirmed by reading the state.
+- A single relay is one FC05 coil write, so neighbouring relays are never rewritten.
+- `RYRCommand` names the channel commands: `ON`, `OFF`, `TOGGLE`, `INTERLOCK`, `MOMENTARY`, `DELAY`
+  (`0x0600 | seconds`, 0–255) and the global `ALL_ON`/`ALL_OFF`. The public methods are
+  `async_send_channel_command()` and `async_send_global_command()`; global commands use the canonical
+  channel 0. Commands are not read back, because momentary, interlock and delay change state later.
+- Settings are one request for `0x00FB`–`0x00FF`: reset, return time, address, speed and parity. The
+  return time counts 40 ms steps up to 25; parity is 0 none, 1 even, 2 odd. Address and speed come
+  from DIP switches and are read-only. Reset writes 0 to `0x00FB` on the module address; the broadcast
+  `0xFF` reset is not exposed.
+- `DeviceFamily` gains `baudrate_writable` (default `True`). A family with DIP speed refuses
+  `async_write_link_settings(baudrate=...)` before a frame while parity remains writable.
+- `Layout` gains optional `send_channel_command()` and `send_global_command()`; the default raises
+  `UnsupportedOperationError`, so mask families keep their typed refusal.
+- RYR404A, RYR408B and RYR416C were checked on live modules; RYR432D is documented only, and its
+  32-bit mask is covered by mock tests. Contacts of 408B/416C and the exact momentary/delay timing
+  were not measured.
+- No dependency changes: the `modbus-connection` floor stays 4.12.4.
+
 ## 0.9.1 - 2026-12-09
 
 R4D7G04 now resets with speed code 8 sent to its own address, and the N4VIA02 documentation gains a

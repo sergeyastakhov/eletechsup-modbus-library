@@ -27,6 +27,7 @@ from eletechsup_modbus_library import (
     require_profile,
 )
 from eletechsup_modbus_library.families.family_r4d7g04 import R4D7G04Layout
+from eletechsup_modbus_library.families.family_ryr import RYRLayout
 from eletechsup_modbus_library.layouts import Layout
 from eletechsup_modbus_library.profiles import AnalogChannel, ensure_variant
 
@@ -70,6 +71,10 @@ MODELS = [
     "PTDNC04 A",
     "PTDNC04 B",
     "R4D7G04",
+    "RYR404A",
+    "RYR408B",
+    "RYR416C",
+    "RYR432D",
 ]
 
 
@@ -84,6 +89,7 @@ def test_builtin_registry_holds_all_families() -> None:
         "pta9b01_clone",
         "ptdnc04",
         "r4d7g04",
+        "ryr",
     )
 
 
@@ -99,10 +105,13 @@ def test_profiles_use_their_family_layout() -> None:
     """Every profile is read through the mask layout of its own family."""
     ten = [profile for profile in PROFILES.values() if profile.family.key == "10ioaxx"]
     r4d7 = [profile for profile in PROFILES.values() if profile.family.key == "r4d7g04"]
+    ryr = [profile for profile in PROFILES.values() if profile.family.key == "ryr"]
     assert {profile.family.layout for profile in ten} == {IOAXXLayout}
     assert {profile.family.layout for profile in r4d7} == {R4D7G04Layout}
+    assert {profile.family.layout for profile in ryr} == {RYRLayout}
     assert {profile.family.key for profile in ten} == {"10ioaxx"}
     assert {profile.family.key for profile in r4d7} == {"r4d7g04"}
+    assert {profile.family.key for profile in ryr} == {"ryr"}
 
 
 def test_family_lookup_works_before_a_model() -> None:

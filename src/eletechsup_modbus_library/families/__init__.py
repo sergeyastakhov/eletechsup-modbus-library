@@ -12,6 +12,7 @@ __all__ = [
     "FAMILY_PTA9B01_CLONE",
     "FAMILY_PTDNC04",
     "FAMILY_R4D7G04",
+    "FAMILY_RYR",
     "DeviceFamily",
 ]
 
@@ -30,6 +31,10 @@ def __getattr__(name: str) -> object:  # noqa: PLR0911
         from .family_r4d7g04 import FAMILY_R4D7G04  # noqa: PLC0415
 
         return FAMILY_R4D7G04
+    if name == "FAMILY_RYR":
+        from .family_ryr import FAMILY_RYR  # noqa: PLC0415
+
+        return FAMILY_RYR
     if name == "FAMILY_PT21A01":
         from .family_pt21a01 import FAMILY_PT21A01  # noqa: PLC0415
 

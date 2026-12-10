@@ -50,6 +50,7 @@ class DeviceFamily:
     bus_delay_step_ms: int = 1
     max_return_time_steps: int = MAX_RETURN_TIME_STEPS
     address_writable: bool = False
+    baudrate_writable: bool = True
     address_applies_immediately: bool = False
     bus_settings_need_power_cycle: bool = True
     has_service_block: bool = True

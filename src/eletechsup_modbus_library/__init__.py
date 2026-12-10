@@ -55,9 +55,11 @@ from .families import (
     FAMILY_PTA9B01_CLONE,
     FAMILY_PTDNC04,
     FAMILY_R4D7G04,
+    FAMILY_RYR,
     DeviceFamily,
 )
 from .families.family_10ioaxx import IOAXXLayout
+from .families.family_ryr import RYRCommand
 from .layouts import Layout
 from .profiles import AnalogChannel, DeviceProfile, ensure_variant
 from .registry import (
@@ -72,7 +74,7 @@ from .registry import (
     require_profile,
 )
 
-__version__: Final = "0.9.1"
+__version__: Final = "0.10.0"
 
 __all__ = [
     "BAUDRATES",
@@ -86,6 +88,7 @@ __all__ = [
     "FAMILY_PTA9B01_CLONE",
     "FAMILY_PTDNC04",
     "FAMILY_R4D7G04",
+    "FAMILY_RYR",
     "HOLDING_ADDRESS",
     "HOLDING_AUTO_REPORT",
     "HOLDING_BAUDRATE",
@@ -116,6 +119,7 @@ __all__ = [
     "IOAXXLayout",
     "Layout",
     "Parity",
+    "RYRCommand",
     "RelationMode",
     "ResetStyle",
     "ResetUnitRequiredError",

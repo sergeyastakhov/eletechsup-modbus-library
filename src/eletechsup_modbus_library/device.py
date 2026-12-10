@@ -32,6 +32,7 @@ if TYPE_CHECKING:
     from modbus_connection import ModbusUnit
     from modbus_connection.model import Component, Raw, UpdateReport
 
+    from .families.family_ryr import RYRCommand
     from .profiles import AnalogChannel
 
 __all__ = ["EletechsupDevice", "SettingsSnapshot"]
@@ -140,8 +141,17 @@ class EletechsupDevice(Device):
 
     @property
     def digital_outputs_mask(self) -> int | None:
-        """The relay (or field-effect) output mask as last read."""
-        return _as_int(getattr(self.state, "outputs", None))
+        """The relay (or field-effect) output mask as last read.
+
+        A model with more than 16 outputs keeps the high half in a second
+        register; the property joins both words so the caller always sees one
+        mask whose bit N is channel N.
+        """
+        low = _as_int(getattr(self.state, "outputs", None))
+        if low is None:
+            return None
+        high = _as_int(getattr(self.state, "outputs_hi", None))
+        return low if high is None else low | high << 16
 
     @property
     def digital_inputs_mask(self) -> int | None:
@@ -258,6 +268,28 @@ class EletechsupDevice(Device):
         self._check_output(channel)
         await self.layout.write_digital_output(channel, on=on)
 
+    async def async_send_channel_command(
+        self,
+        channel: int,
+        command: RYRCommand,
+        *,
+        delay_seconds: int | None = None,
+    ) -> None:
+        """Send a command to one channel's command register.
+
+        Families whose layout has commands (RYR today) accept this; the base
+        layout refuses it, so a mask family gets a typed error rather than a
+        write to an address that means something else. Commands that change
+        state asynchronously -- momentary, interlock and delay -- are not
+        verified by a read; the next state poll shows the result.
+        """
+        self._check_output(channel)
+        await self.layout.send_channel_command(channel, command, delay_seconds=delay_seconds)
+
+    async def async_send_global_command(self, command: RYRCommand) -> None:
+        """Send an all-on or all-off command through the canonical channel 0."""
+        await self.layout.send_global_command(command)
+
     async def async_write_digital_outputs_mask(self, mask: int) -> None:
         """Write the whole output mask in one register write and verify it.
 
@@ -356,8 +388,11 @@ class EletechsupDevice(Device):
         The device keeps answering with the old parameters until it is power
         cycled, so the read-back right after the write is the only check. Both
         values are compared as register codes: that is what the device stores,
-        and the codes differ between families.
+        and the codes differ between families. A family whose speed is set by
+        switches refuses the speed write before any frame; parity still works.
         """
+        if baudrate is not None and not self._profile.family.baudrate_writable:
+            raise UnsupportedOperationError(self._profile.model, "baudrate write")
         settings = self._require_settings("link settings")
         if baudrate is None and parity is None:
             message = "nothing to write: pass baudrate, parity or both"

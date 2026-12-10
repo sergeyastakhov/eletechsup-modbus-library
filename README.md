@@ -3,8 +3,9 @@
 Async Modbus RTU protocol library for Eletechsup modules. It owns the register map, the value
 decoding and the write rules; it does not own the transport and does not depend on Home Assistant.
 
-Seven families are supported: **10IOAXX** — industrial IO modules with N opto-isolated inputs and N
-relays on RS485 — **R4D7G04** — four relays, two discrete inputs and three analog inputs (current,
+Eight families are supported: **10IOAXX** — industrial IO modules with N opto-isolated inputs and N
+relays on RS485 — **RYR** — 4/8/16/32-channel relay modules without inputs, controlled by per-channel
+command registers — **R4D7G04** — four relays, two discrete inputs and three analog inputs (current,
 0–10 V, 0–24 V) — the measurement-only **N4VIA02** with two voltage and current channels — and the
 temperature readers **PT21A01/PT22B01**, **PTDNC04**, **PTA9B01** and its unmarked clone. A family is
 described once: the register-map layout, the link parameters, the correction kind and the service block
@@ -46,6 +47,41 @@ await device.async_write_link_settings(baudrate=19200, parity=Parity.EVEN)
 await device.async_write_digital_outputs_mask(0b1001)  # whole mask, verified by a read
 await device.async_read_raw()  # raw registers for diagnostics, cache untouched
 ```
+
+The RYR relay modules have no inputs. Their state is one mask (two on RYR432D), a single relay is a
+coil, and a command register selects a mode such as toggle or a delayed switch:
+
+```python
+from eletechsup_modbus_library import (
+    EletechsupDevice,
+    Parity,
+    RYRCommand,
+    require_profile,
+)
+
+device = EletechsupDevice(unit, require_profile("RYR416C"))
+
+await device.async_update_state()  # 0x0080, or 0x0080-0x0081 on RYR432D
+relay_three = device.digital_output(3)
+
+await device.async_set_digital_output(3, on=True)  # FC05, neighbours untouched
+await device.async_write_digital_outputs_mask(0x000F)  # whole mask, verified by a read
+
+await device.async_send_channel_command(3, RYRCommand.TOGGLE)
+await device.async_send_channel_command(1, RYRCommand.DELAY, delay_seconds=2)
+await device.async_send_channel_command(5, RYRCommand.INTERLOCK)
+await device.async_send_global_command(RYRCommand.ALL_OFF)  # written to channel 0
+
+await device.async_set_return_time(200)  # five 40 ms steps
+await device.async_write_link_settings(parity=Parity.EVEN)
+await device.async_factory_reset()  # 0x00FB=0, addressed, no broadcast
+```
+
+Commands that change a relay later -- momentary, interlock and delay -- are not confirmed by a read;
+the next `async_update_state()` shows the result. The address and speed of RYR come from DIP switches:
+`async_write_bus_address()` and `async_write_link_settings(baudrate=...)` refuse before a frame, while
+parity remains writable. RYR432D is documented but has not been on the bench, so its 32-bit mask is
+covered by mock tests only.
 
 The R4D7G04 model adds analog channels, their corrections and a writable address:
 
@@ -106,16 +142,18 @@ Writing the bus address is part of the same object, but only when the family all
 `async_write_bus_address()` raises `UnsupportedOperationError` on 10IOAXX, where switches set the
 address, and `ValueOutOfRangeError` for an address outside the family's range.
 
-Reading is split on purpose: `async_update_state()` is two single-register reads of the output and
-input masks, `async_update_settings()` is one request for the settings block. A slow or unreachable
-device therefore never hides the state that was read successfully.
+Reading is split on purpose: `async_update_state()` reads the output mask (two separate single-register
+reads on 10IOAXX and R4D7G04, one request on RYR) and, where the family has inputs, their mask;
+`async_update_settings()` is one request for the settings block. A slow or unreachable device therefore
+never hides the state that was read successfully.
 
-Writing is verified. Every settings write is followed by a read-back, and a device that acknowledges
-a write but keeps another value raises `ValueNotStoredError` instead of pretending success. The only
-exception is the factory reset: after it the device changes speed, parity and address, so a read-back
-would fail for reasons that are not an error. Corrections on PT21A01, PTDNC04, PTA9B01 and its clone
-are write-only: when `family.correction_readback` is false, `async_set_correction()` sends one frame
-and does not read it back.
+Settings writes are verified. Every settings write is followed by a read-back, and a device that
+acknowledges a write but keeps another value raises `ValueNotStoredError` instead of pretending success.
+The exceptions are the factory reset, after which the device changes speed, parity and address so a
+read-back would fail for reasons that are not an error, and RYR channel commands: momentary, interlock
+and delay change the relay asynchronously, so the next state poll shows the result. Corrections on
+PT21A01, PTDNC04, PTA9B01 and its clone are write-only: when `family.correction_readback` is false,
+`async_set_correction()` sends one frame and does not read it back.
 
 ## Supported devices
 
@@ -126,6 +164,10 @@ and does not read it back.
 | 10IOA04 | 4 | 4 | — | 1004 |
 | 10IOA08 | 8 | 8 | — | 1008 |
 | 10IOA12 | 12 | 12 | — | 1012 |
+| RYR404A | — | 4 | — | — |
+| RYR408B | — | 8 | — | — |
+| RYR416C | — | 16 | — | — |
+| RYR432D (documented, not bench-verified) | — | 32 | — | — |
 | R4D7G04 | 2 | 4 | I1 (0–20 mA), V1 (0–10 V), V2 (0–24 V) | — |
 | N4VIA02 1 A | — | — | I1/I2 (0–1 A), V1/V2 (0–30 V) | — |
 | N4VIA02 2 A | — | — | I1/I2 (0–2 A), V1/V2 (0–30 V) | — |
@@ -148,7 +190,9 @@ Catalogue articles such as `10IOA0112VR` differ in power supply and enclosure on
 the same, so profiles use the base model name. Temperature profiles add the documented range to the
 name (`PT21A01 A`), because the range is part of what the profile describes. R4D7G04 has no Product ID
 register, so its profile
-declares none and a form skips the model step while the family has one model.
+declares none and a form skips the model step while the family has one model. RYR has no Product ID
+either: choose 404A/408B/416C/432D from the board marking. The first three were checked on live
+modules; 432D comes from the documentation.
 
 ## Dependencies
 
@@ -165,8 +209,8 @@ dependency Home Assistant pins exactly (2026.10.1–2026.10.4 pin 4.12.4, so the
 
 - Defaults: 9600 baud, 8 data bits, no parity, 1 stop bit. The address range and its writability are
   declared by the family: 10IOAXX uses 1–63 and switches, so `async_write_bus_address()` refuses before
-  a frame; R4D7G04 documents 1–248 and applies a written address immediately; PT21A01 goes up to 254;
-  PTDNC04 and PTA9B01 stop at 247.
+  a frame; RYR uses 1–63 and DIP switches, with the same refusal; R4D7G04 documents 1–248 and applies
+  a written address immediately; PT21A01 goes up to 254; PTDNC04 and PTA9B01 stop at 247.
 - Temperature readers: PT21A01 reads `0x0000`/`0x0020` as single registers; PTDNC04 reads four words
   from each of those blocks; PTA9B01 reads `0x0000`–`0x0006` as one block. PTDNC04's `0x00F5` selects
   0,1 °C or 0,01 °C; resistance is always 0,1 Ω. Corrections are absolute except on the clone, where
@@ -176,6 +220,21 @@ dependency Home Assistant pins exactly (2026.10.1–2026.10.4 pin 4.12.4, so the
   reset.
 - Outputs are read from the holding register `0x0080` and written as single coils; inputs are read
   from `0x0090`. A short input pulse can fall between two polls — the device does not latch it.
+- RYR reads its relay state from `0x0080`, plus `0x0081` on the 32-channel RYR432D; bit N is channel N.
+  A single relay is one FC05 coil write, and the whole mask is one FC06 write (one FC16 write of two
+  registers on RYR432D). Channel commands go to holding registers `0x0000`–`0x001F`: `0x0100` on,
+  `0x0200` off, `0x0300` toggle, `0x0400` interlock, `0x0500` momentary, `0x06XX` on for XX seconds
+  (0–255), `0x0700` all on and `0x0800` all off. The global commands are written to the canonical
+  channel 0, although the firmware accepts them from any channel.
+- RYR commands are not confirmed by a read: momentary, interlock and delay change the relay later.
+  The device echoes and silently ignores a channel, mask or delay outside the model, so the library
+  checks all three against the profile before sending the frame.
+- RYR settings are `0x00FB`–`0x00FF`, read as one five-register request: reset, return time, address,
+  speed and parity. The return time counts 40 ms steps up to 25 (1000 ms); parity is 0 none, 1 even,
+  2 odd. Address and speed are DIP-switch facts and are read-only in the library; reset writes 0 to
+  `0x00FB` on the module address and is not read back. The broadcast `0xFF` reset reaches every module
+  on the bus and is not exposed. RYR432D is documented but has not been on the bench, so its 32-bit
+  mask is verified by mock tests only.
 - 10IOA12 is the 12-channel model: its relays and inputs map to bits 0–11, and bits 12–15 are
   ignored. The 24 V version needs 24 V on `VIN`; at 12 V the channel LEDs light but the relay coils
   do not pull. Address 0 is the Modbus broadcast, not a device address: the module answers to it,
@@ -196,17 +255,21 @@ dependency Home Assistant pins exactly (2026.10.1–2026.10.4 pin 4.12.4, so the
   and the factory calibration apply only after a power cycle, so `async_factory_reset()` does not
   verify the result. The hardware `RES` behaves the same, and re-writing the address and speed before
   the power cycle does not preserve them. The broadcast `0xFF` frame is not needed and is not exposed.
-- Parity codes differ between families: 10IOAXX uses 1 for odd and 2 for even, R4D7G04 the opposite.
-  The family declares the mapping, so callers pass `Parity.ODD` / `Parity.EVEN`.
-- Changing baud rate or parity is stored immediately but takes effect only after a power cycle.
+- Parity codes differ between families: 10IOAXX uses 1 for odd and 2 for even, R4D7G04 the opposite,
+  and RYR uses 0 none, 1 even, 2 odd. The family declares the mapping, so callers pass
+  `Parity.ODD` / `Parity.EVEN`.
+- Changing baud rate or parity is stored immediately but takes effect only after a power cycle. RYR
+  speed is set by DIP switches and is not writable; its parity still applies after a power cycle.
 - The factory reset (`0x00FB`) is available as a method but is not exposed by the integration. On
   R4D7G04 the reset is speed code 8 in `0x00FE` on the module address, so no special unit is needed;
-  a family that resets by a frame declares `family.reset_unit_id` when the frame targets another
-  address.
+  RYR writes 0 to `0x00FB` on the module address and does not use a broadcast; a family that resets by
+  a frame declares `family.reset_unit_id` when the frame targets another address.
 
 Device facts, the register map and the differences between firmware versions are documented in
 [the library documentation](https://github.com/sergeyastakhov/eletechsup-modbus-library/blob/main/docs/10ioaxx/DEVICE-FACTS.md)
 for 10IOAXX, in
+[the RYR facts](https://github.com/sergeyastakhov/eletechsup-modbus-library/blob/main/docs/ryr/DEVICE-FACTS.md),
+in
 [the R4D7G04 facts](https://github.com/sergeyastakhov/eletechsup-modbus-library/blob/main/docs/r4d7g04/DEVICE-FACTS.md)
 and in
 [the N4VIA02 facts](https://github.com/sergeyastakhov/eletechsup-modbus-library/blob/main/docs/n4via02/DEVICE-FACTS.md).

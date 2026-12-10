@@ -13,6 +13,7 @@ from .families.family_pta9b01 import PROFILES as PROFILES_PTA9B01
 from .families.family_pta9b01_clone import PROFILES as PROFILES_PTA9B01_CLONE
 from .families.family_ptdnc04 import PROFILES as PROFILES_PTDNC04
 from .families.family_r4d7g04 import PROFILES as PROFILES_R4D7G04
+from .families.family_ryr import PROFILES as PROFILES_RYR
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
@@ -51,6 +52,7 @@ _BUILTIN_PROFILES: Final[tuple[DeviceProfile, ...]] = (
     *PROFILES_PTDNC04,
     *PROFILES_PTA9B01,
     *PROFILES_PTA9B01_CLONE,
+    *PROFILES_RYR,
 )
 
 PROFILES: Final[Mapping[str, DeviceProfile]] = build_registry(_BUILTIN_PROFILES)

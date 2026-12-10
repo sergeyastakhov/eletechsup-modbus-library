@@ -53,9 +53,9 @@ coil, and a command register selects a mode such as toggle or a delayed switch:
 
 ```python
 from eletechsup_modbus_library import (
+    ControlCommand,
     EletechsupDevice,
     Parity,
-    RYRCommand,
     require_profile,
 )
 
@@ -67,15 +67,18 @@ relay_three = device.digital_output(3)
 await device.async_set_digital_output(3, on=True)  # FC05, neighbours untouched
 await device.async_write_digital_outputs_mask(0x000F)  # whole mask, verified by a read
 
-await device.async_send_channel_command(3, RYRCommand.TOGGLE)
-await device.async_send_channel_command(1, RYRCommand.DELAY, delay_seconds=2)
-await device.async_send_channel_command(5, RYRCommand.INTERLOCK)
-await device.async_send_global_command(RYRCommand.ALL_OFF)  # written to channel 0
+await device.async_send_channel_command(3, ControlCommand.TOGGLE)
+await device.async_send_channel_command(1, ControlCommand.DELAY, delay_seconds=2)
+await device.async_send_channel_command(5, ControlCommand.INTERLOCK)
+await device.async_send_global_command(ControlCommand.ALL_OFF)  # written to channel 0
 
 await device.async_set_return_time(200)  # five 40 ms steps
 await device.async_write_link_settings(parity=Parity.EVEN)
 await device.async_factory_reset()  # 0x00FB=0, addressed, no broadcast
 ```
+
+`ControlCommand` is family-independent; the RYR layout translates it into the register codes above.
+A family that supports only some commands refuses the rest before sending a frame.
 
 Commands that change a relay later -- momentary, interlock and delay -- are not confirmed by a read;
 the next `async_update_state()` shows the result. The address and speed of RYR come from DIP switches:

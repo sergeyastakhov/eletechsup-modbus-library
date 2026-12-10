@@ -4,15 +4,16 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from eletechsup_modbus_library.commands import ControlCommand
 from eletechsup_modbus_library.const import COIL_OUTPUT_START, HOLDING_OUTPUTS
 from eletechsup_modbus_library.errors import (
     ChannelOutOfRangeError,
-    UnsupportedValueError,
+    UnsupportedOperationError,
     ValueOutOfRangeError,
 )
 from eletechsup_modbus_library.layouts import Layout
 
-from .commands import CHANNEL_COMMANDS, GLOBAL_COMMANDS, RYRCommand
+from .commands import CHANNEL_CODES, GLOBAL_CODES
 from .components import RYRSettings, RYRState16, RYRState32
 from .constants import RYR_MAX_DELAY_SECONDS, RYR_MAX_SINGLE_MASK_OUTPUTS
 
@@ -52,63 +53,48 @@ class RYRLayout(Layout):
         await self._unit.write_register(HOLDING_OUTPUTS, mask)
 
     async def send_channel_command(
-        self, channel: int, command: int, *, delay_seconds: int | None = None
+        self, channel: int, command: ControlCommand, *, delay_seconds: int | None = None
     ) -> None:
         """Write one command to the channel's command register.
 
-        A delayed command packs its delay into the low byte and requires
-        ``delay_seconds``; every other command refuses it. The write is not
-        read back: momentary, interlock and delay change the relay later.
+        The generic command is mapped to the RYR code here. A delayed command
+        packs its delay into the low byte and requires ``delay_seconds``; every
+        other command refuses it. The write is not read back: momentary,
+        interlock and delay change the relay later.
         """
         if not 0 <= channel < self._profile.digital_outputs:
             raise ChannelOutOfRangeError(channel, self._profile.digital_outputs)
-        member = self._channel_command(command)
-        if member is RYRCommand.DELAY:
+        command = self._require_command(command)
+        code = CHANNEL_CODES.get(command)
+        if code is None:
+            raise UnsupportedOperationError(self._profile.model, f"command {command.value!r}")
+        if command is ControlCommand.DELAY:
             if delay_seconds is None:
                 message = "DELAY requires delay_seconds"
                 raise ValueError(message)
-            value = int(RYRCommand.DELAY) | self._delay(delay_seconds)
+            value = code | self._delay(delay_seconds)
         else:
             if delay_seconds is not None:
                 message = "delay_seconds is only valid with DELAY"
                 raise ValueError(message)
-            value = int(member)
+            value = code
         await self._unit.write_register(COIL_OUTPUT_START + channel, value)
 
-    async def send_global_command(self, command: int) -> None:
+    async def send_global_command(self, command: ControlCommand) -> None:
         """Write all-on or all-off to channel 0, the canonical global register."""
-        member = self._global_command(command)
-        await self._unit.write_register(COIL_OUTPUT_START, int(member))
-
-    def _channel_command(self, command: int) -> RYRCommand:
-        """Return a channel command, rejecting a global or unknown value."""
-        member = self._known_command(command)
-        if member not in CHANNEL_COMMANDS:
-            raise UnsupportedValueError(
-                "command", int(member), [int(item) for item in CHANNEL_COMMANDS]
-            )
-        return member
-
-    def _global_command(self, command: int) -> RYRCommand:
-        """Return an all-on/all-off command, rejecting anything else."""
-        member = self._known_command(command)
-        if member not in GLOBAL_COMMANDS:
-            raise UnsupportedValueError(
-                "command", int(member), [int(item) for item in GLOBAL_COMMANDS]
-            )
-        return member
+        command = self._require_command(command)
+        code = GLOBAL_CODES.get(command)
+        if code is None:
+            raise UnsupportedOperationError(self._profile.model, f"command {command.value!r}")
+        await self._unit.write_register(COIL_OUTPUT_START, code)
 
     @staticmethod
-    def _known_command(command: int) -> RYRCommand:
-        """Convert a value to a known command, rejecting anything else."""
-        if isinstance(command, bool) or not isinstance(command, int):
-            message = f"expected a command value, got {command!r}"
+    def _require_command(command: object) -> ControlCommand:
+        """Return a generic command, rejecting a raw code or unknown value."""
+        if not isinstance(command, ControlCommand):
+            message = f"expected a ControlCommand, got {command!r}"
             raise ValueError(message)
-        try:
-            return RYRCommand(command)
-        except ValueError:
-            supported = [int(item) for item in RYRCommand]
-            raise UnsupportedValueError("command", command, supported) from None
+        return command
 
     @staticmethod
     def _delay(seconds: int) -> int:

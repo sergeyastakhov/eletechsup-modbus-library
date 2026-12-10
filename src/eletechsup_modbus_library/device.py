@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Final
 
 from modbus_connection.model import Device
 
+from .commands import ControlCommand
 from .const import (
     BAUDRATE_CODES,
     FACTORY_RESET_VALUE,
@@ -32,7 +33,6 @@ if TYPE_CHECKING:
     from modbus_connection import ModbusUnit
     from modbus_connection.model import Component, Raw, UpdateReport
 
-    from .families.family_ryr import RYRCommand
     from .profiles import AnalogChannel
 
 __all__ = ["EletechsupDevice", "SettingsSnapshot"]
@@ -271,23 +271,26 @@ class EletechsupDevice(Device):
     async def async_send_channel_command(
         self,
         channel: int,
-        command: RYRCommand,
+        command: ControlCommand,
         *,
         delay_seconds: int | None = None,
     ) -> None:
-        """Send a command to one channel's command register.
+        """Send a family-independent command to one channel's command register.
 
-        Families whose layout has commands (RYR today) accept this; the base
-        layout refuses it, so a mask family gets a typed error rather than a
-        write to an address that means something else. Commands that change
-        state asynchronously -- momentary, interlock and delay -- are not
-        verified by a read; the next state poll shows the result.
+        The layout maps ``ControlCommand`` to the family's own code, so this
+        method stays the same for RYR and the command-based families that
+        follow. A family that does not offer the command refuses it before a
+        frame. Commands that change state asynchronously -- momentary,
+        interlock and delay -- are not verified by a read; the next state poll
+        shows the result.
         """
+        self._check_command(command)
         self._check_output(channel)
         await self.layout.send_channel_command(channel, command, delay_seconds=delay_seconds)
 
-    async def async_send_global_command(self, command: RYRCommand) -> None:
+    async def async_send_global_command(self, command: ControlCommand) -> None:
         """Send an all-on or all-off command through the canonical channel 0."""
+        self._check_command(command)
         await self.layout.send_global_command(command)
 
     async def async_write_digital_outputs_mask(self, mask: int) -> None:
@@ -537,6 +540,13 @@ class EletechsupDevice(Device):
         limit = len(self._profile.analog_inputs)
         if not 0 <= channel < limit:
             raise ChannelOutOfRangeError(channel, limit)
+
+    @staticmethod
+    def _check_command(command: object) -> None:
+        """Reject a value that is not a generic control command."""
+        if not isinstance(command, ControlCommand):
+            message = f"expected a ControlCommand, got {command!r}"
+            raise ValueError(message)
 
     @staticmethod
     def _check_value(field: str, value: int, minimum: int, maximum: int) -> None:

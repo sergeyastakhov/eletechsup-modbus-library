@@ -1,43 +1,26 @@
-"""Channel and global commands of the RYR family."""
+"""Mapping of the generic control commands to RYR register values."""
 
 from __future__ import annotations
 
-from enum import IntEnum
 from typing import Final
 
-__all__ = ["CHANNEL_COMMANDS", "GLOBAL_COMMANDS", "RYRCommand"]
+from eletechsup_modbus_library.commands import ControlCommand
+
+__all__ = ["CHANNEL_CODES", "GLOBAL_CODES"]
 
 
-class RYRCommand(IntEnum):
-    """Functional names of the values written to a channel command register.
+#: Commands written to a channel's command register.
+CHANNEL_CODES: Final[dict[ControlCommand, int]] = {
+    ControlCommand.ON: 0x0100,
+    ControlCommand.OFF: 0x0200,
+    ControlCommand.TOGGLE: 0x0300,
+    ControlCommand.INTERLOCK: 0x0400,
+    ControlCommand.MOMENTARY: 0x0500,
+    ControlCommand.DELAY: 0x0600,
+}
 
-    The manufacturer's document calls the first two "Open" and "Close"; on the
-    live modules Open turns the relay on and Close turns it off, so the API uses
-    the functional names instead.
-    """
-
-    ON = 0x0100
-    OFF = 0x0200
-    TOGGLE = 0x0300
-    INTERLOCK = 0x0400
-    MOMENTARY = 0x0500
-    DELAY = 0x0600
-    ALL_ON = 0x0700
-    ALL_OFF = 0x0800
-
-
-#: Commands accepted by ``async_send_channel_command``.
-CHANNEL_COMMANDS: Final[tuple[RYRCommand, ...]] = (
-    RYRCommand.ON,
-    RYRCommand.OFF,
-    RYRCommand.TOGGLE,
-    RYRCommand.INTERLOCK,
-    RYRCommand.MOMENTARY,
-    RYRCommand.DELAY,
-)
-
-#: Commands accepted by ``async_send_global_command``.
-GLOBAL_COMMANDS: Final[tuple[RYRCommand, ...]] = (
-    RYRCommand.ALL_ON,
-    RYRCommand.ALL_OFF,
-)
+#: Commands written to the canonical channel 0.
+GLOBAL_CODES: Final[dict[ControlCommand, int]] = {
+    ControlCommand.ALL_ON: 0x0700,
+    ControlCommand.ALL_OFF: 0x0800,
+}

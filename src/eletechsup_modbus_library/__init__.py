@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Final
 
+from .commands import ControlCommand
 from .const import (
     BAUDRATE_CODES,
     BAUDRATES,
@@ -59,7 +60,6 @@ from .families import (
     DeviceFamily,
 )
 from .families.family_10ioaxx import IOAXXLayout
-from .families.family_ryr import RYRCommand
 from .layouts import Layout
 from .profiles import AnalogChannel, DeviceProfile, ensure_variant
 from .registry import (
@@ -111,6 +111,7 @@ __all__ = [
     "PROFILES",
     "AnalogChannel",
     "ChannelOutOfRangeError",
+    "ControlCommand",
     "CorrectionKind",
     "DeviceFamily",
     "DeviceProfile",
@@ -119,7 +120,6 @@ __all__ = [
     "IOAXXLayout",
     "Layout",
     "Parity",
-    "RYRCommand",
     "RelationMode",
     "ResetStyle",
     "ResetUnitRequiredError",

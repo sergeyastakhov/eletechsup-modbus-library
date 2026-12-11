@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from modbus_connection.model import Component, raw_register
+from modbus_connection.model import Component, raw_register, repeating_group
 
 from eletechsup_modbus_library.const import MAX_AUTO_REPORT_SECONDS
 
@@ -79,22 +79,47 @@ def _correction(value: Any) -> int:
     return _word(value, minimum=0, maximum=WORD_MAX)
 
 
+class PTDNC04TemperatureChannel(Component):
+    """One temperature word at the instance's register."""
+
+    value = raw_register(HOLDING_TEMPERATURE_START)
+
+
+class PTDNC04ResistanceChannel(Component):
+    """One resistance word at the instance's register."""
+
+    value = raw_register(HOLDING_RESISTANCE_START)
+
+
+class PTDNC04TemperatureCorrection(Component):
+    """One write-only temperature correction."""
+
+    value = raw_register(HOLDING_TEMPERATURE_CORRECTION_START, writable=_correction)
+
+
+class PTDNC04ResistanceCorrection(Component):
+    """One write-only resistance correction."""
+
+    value = raw_register(HOLDING_RESISTANCE_CORRECTION_START, writable=_correction)
+
+
 class PTDNC04Measurements(Component):
-    """Four temperatures and four resistances in two blocks."""
+    """Four temperatures and four resistances as two arrays."""
 
     register_ranges = (
         (HOLDING_TEMPERATURE_START, HOLDING_TEMPERATURE_START + CHANNELS - 1),
         (HOLDING_RESISTANCE_START, HOLDING_RESISTANCE_START + CHANNELS - 1),
     )
 
-    t0 = raw_register(HOLDING_TEMPERATURE_START)
-    t1 = raw_register(HOLDING_TEMPERATURE_START + 1)
-    t2 = raw_register(HOLDING_TEMPERATURE_START + 2)
-    t3 = raw_register(HOLDING_TEMPERATURE_START + 3)
-    r0 = raw_register(HOLDING_RESISTANCE_START)
-    r1 = raw_register(HOLDING_RESISTANCE_START + 1)
-    r2 = raw_register(HOLDING_RESISTANCE_START + 2)
-    r3 = raw_register(HOLDING_RESISTANCE_START + 3)
+    temperatures = repeating_group(CHANNELS, PTDNC04TemperatureChannel, stride=1)
+    resistances = repeating_group(CHANNELS, PTDNC04ResistanceChannel, stride=1)
+
+    def channel_value(self, channel: int) -> int | None:
+        """Return temperature for even channels and resistance for odd channels."""
+        index, quantity = divmod(channel, 2)
+        if quantity == 0:
+            return self.temperatures[index].value
+        return self.resistances[index].value
 
 
 class PTDNC04Corrections(Component):
@@ -105,14 +130,21 @@ class PTDNC04Corrections(Component):
         (HOLDING_RESISTANCE_CORRECTION_START, HOLDING_RESISTANCE_CORRECTION_START + CHANNELS - 1),
     )
 
-    t0 = raw_register(HOLDING_TEMPERATURE_CORRECTION_START, writable=_correction)
-    t1 = raw_register(HOLDING_TEMPERATURE_CORRECTION_START + 1, writable=_correction)
-    t2 = raw_register(HOLDING_TEMPERATURE_CORRECTION_START + 2, writable=_correction)
-    t3 = raw_register(HOLDING_TEMPERATURE_CORRECTION_START + 3, writable=_correction)
-    r0 = raw_register(HOLDING_RESISTANCE_CORRECTION_START, writable=_correction)
-    r1 = raw_register(HOLDING_RESISTANCE_CORRECTION_START + 1, writable=_correction)
-    r2 = raw_register(HOLDING_RESISTANCE_CORRECTION_START + 2, writable=_correction)
-    r3 = raw_register(HOLDING_RESISTANCE_CORRECTION_START + 3, writable=_correction)
+    temperatures = repeating_group(CHANNELS, PTDNC04TemperatureCorrection, stride=1)
+    resistances = repeating_group(CHANNELS, PTDNC04ResistanceCorrection, stride=1)
+
+    def correction_value(self, channel: int) -> int | None:
+        """Return the coefficient for the channel's quantity."""
+        index, quantity = divmod(channel, 2)
+        if quantity == 0:
+            return self.temperatures[index].value
+        return self.resistances[index].value
+
+    async def write_channel(self, channel: int, value: int) -> None:
+        """Write the coefficient for the channel's quantity."""
+        index, quantity = divmod(channel, 2)
+        target = self.temperatures[index] if quantity == 0 else self.resistances[index]
+        await target.write("value", value)
 
 
 class PTDNC04Settings(Component):
@@ -135,4 +167,12 @@ class PTDNC04Settings(Component):
     parity_code = raw_register(HOLDING_PARITY, writable=_parity_code)
 
 
-__all__ = ["PTDNC04Corrections", "PTDNC04Measurements", "PTDNC04Settings"]
+__all__ = [
+    "PTDNC04Corrections",
+    "PTDNC04Measurements",
+    "PTDNC04ResistanceChannel",
+    "PTDNC04ResistanceCorrection",
+    "PTDNC04Settings",
+    "PTDNC04TemperatureChannel",
+    "PTDNC04TemperatureCorrection",
+]

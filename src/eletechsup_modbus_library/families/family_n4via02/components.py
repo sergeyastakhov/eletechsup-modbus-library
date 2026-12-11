@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from modbus_connection.model import Component, raw_register
+from modbus_connection.model import Component, raw_register, repeating_group
 
 from eletechsup_modbus_library.const import MAX_AUTO_REPORT_SECONDS, MAX_MODBUS_ADDRESS
 
@@ -97,15 +97,18 @@ class N4VIA02Corrections(Component):
     voltage_2 = raw_register(HOLDING_VOLTAGE_CORRECTION_START + 1, writable=_correction)
 
 
+class N4VIA02ServiceWord(Component):
+    """One word of the undocumented service block."""
+
+    value = raw_register(HOLDING_SERVICE_START)
+
+
 class N4VIA02Service(Component):
     """The undocumented block 0x00A0-0x00A3, read only on demand."""
 
     register_ranges = ((HOLDING_SERVICE_START, HOLDING_SERVICE_END),)
 
-    word_a0 = raw_register(HOLDING_SERVICE_START)
-    word_a1 = raw_register(HOLDING_SERVICE_START + 1)
-    word_a2 = raw_register(HOLDING_SERVICE_START + 2)
-    word_a3 = raw_register(HOLDING_SERVICE_START + 3)
+    words = repeating_group(4, N4VIA02ServiceWord, stride=1)
 
 
 class N4VIA02Settings(Component):
@@ -125,5 +128,6 @@ __all__ = [
     "N4VIA02Corrections",
     "N4VIA02Measurements",
     "N4VIA02Service",
+    "N4VIA02ServiceWord",
     "N4VIA02Settings",
 ]

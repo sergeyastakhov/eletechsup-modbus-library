@@ -219,6 +219,21 @@ async def test_ptdnc04_calibration_is_three_writes_to_t0(mock_modbus_unit) -> No
     assert mock_modbus_unit.read_events == []
 
 
+async def test_ptdnc04_index_maps_the_quantity_arrays(mock_modbus_unit) -> None:
+    """Even channels are temperatures and odd channels are resistances."""
+    device = EletechsupDevice(mock_modbus_unit, require_profile("PTDNC04 A"), variant="PT100")
+    writes = []
+    mock_modbus_unit.holding.update({0x0000: 300, 0x0020: 1001})
+    mock_modbus_unit.on_write(writes.append)
+
+    await device.async_update_analog()
+    await device.async_set_correction(1, 1200)
+
+    assert device.analog_input(0) == pytest.approx(30.0)
+    assert device.analog_input(1) == pytest.approx(100.1)
+    assert [(event.address, event.values) for event in writes] == [(0x0060, [1200])]
+
+
 async def test_pta9b01_and_clone_corrections_are_write_only(mock_modbus_unit) -> None:
     """Absolute and offset corrections both skip the read-back."""
     for model, variant, address in (

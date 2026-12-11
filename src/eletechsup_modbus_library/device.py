@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Final, Protocol, runtime_checkable
 
 from modbus_connection.model import Device
 
@@ -45,6 +45,36 @@ _PARITY_BY_NAME: Final[dict[str, Parity]] = {
 _PARITY_NAME_BY_VALUE: Final[dict[Parity, str]] = {
     parity: name for name, parity in _PARITY_BY_NAME.items()
 }
+
+
+@runtime_checkable
+class _IndexedChannelReader(Protocol):
+    """A component that exposes its channels as an indexable array."""
+
+    def channel_value(self, channel: int) -> int | None: ...
+
+
+@runtime_checkable
+class _IndexedCorrectionAccess(Protocol):
+    """A component that exposes indexed correction reads and writes."""
+
+    def correction_value(self, channel: int) -> int | None: ...
+
+    async def write_channel(self, channel: int, value: int) -> None: ...
+
+
+def _analog_word(component: object, channel: int, key: str) -> int | None:
+    """Read an analog channel by index, or by its legacy field name."""
+    if isinstance(component, _IndexedChannelReader):
+        return _as_int(component.channel_value(channel))
+    return _as_int(getattr(component, key, None))
+
+
+def _correction_word(component: object, channel: int, key: str) -> int | None:
+    """Read a correction by index, or by its legacy field name."""
+    if isinstance(component, _IndexedCorrectionAccess):
+        return _as_int(component.correction_value(channel))
+    return _as_int(getattr(component, key, None))
 
 
 @dataclass(frozen=True, slots=True)
@@ -174,7 +204,7 @@ class EletechsupDevice(Device):
         """Return the last known value of one analog channel, in its unit."""
         self._check_analog(channel)
         spec = self._profile.analog_inputs[channel]
-        raw = None if self.analog is None else _as_int(getattr(self.analog, spec.key, None))
+        raw = None if self.analog is None else _analog_word(self.analog, channel, spec.key)
         setting = (
             None
             if spec.scale_setting is None
@@ -187,7 +217,9 @@ class EletechsupDevice(Device):
         self._check_analog(channel)
         spec = self._profile.analog_inputs[channel]
         key = spec.correction_key or spec.key
-        return None if self.corrections is None else _as_int(getattr(self.corrections, key, None))
+        if self.corrections is None:
+            return None
+        return _correction_word(self.corrections, channel, key)
 
     @property
     def relation(self) -> RelationMode | None:
@@ -341,11 +373,15 @@ class EletechsupDevice(Device):
         self._check_value("correction", value, 0, 0xFFFF)
         spec = self._profile.analog_inputs[channel]
         key = spec.correction_key or spec.key
-        await corrections.write(key, value)
+        writer = corrections if isinstance(corrections, _IndexedCorrectionAccess) else None
+        if writer is not None:
+            await writer.write_channel(channel, value)
+        else:
+            await corrections.write(key, value)
         if not self._profile.family.correction_readback:
             return
         await self.async_update_corrections()
-        stored = _as_int(getattr(corrections, key, None))
+        stored = _correction_word(corrections, channel, key)
         if stored != value:
             label = f"correction {key}"
             raise ValueNotStoredError(label, value, stored)

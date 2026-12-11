@@ -373,7 +373,7 @@ async def test_service_block_is_read_only_on_demand(
         (0x0020, 2),
         (0x00A0, 4),
     ]
-    assert [service.word_a0, service.word_a1, service.word_a2, service.word_a3] == [
+    assert [word.value for word in service.words] == [
         1000,
         1000,
         1000,

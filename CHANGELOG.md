@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.11.0 - 2026-12-11
+
+The N4AIA analog input family is supported: 8, 16 or 24 channels, one `FC04` block and a
+device-applied coefficient.
+
+- New family `n4aia` with profiles `N4AIA08` (8 current, Product ID 2508), `N4AIB16` (15 current and
+  one 0–30 V, 2516) and `N4AIC24` (22 current and two 0–30 V, 2524).
+- Measurements are read from `FC04` `0x0000–0x0017` in one request per model; the holding mirror
+  `0x00A0` is not polled. Channels are repeating arrays, so the model profile decides whether 8, 16
+  or 24 words are read.
+- Values decode as `raw / 100` and are not clamped: 2142 is returned as 21.42 mA. Reverse current
+  produces 0 or 2142, never a synthesized negative value.
+- The coefficient `0x00C0–0x00D7` is applied by the device; the library reads it back and must not
+  multiply the measurement again. The coefficients are reset to 1000 by the factory reset.
+- Settings live in two windows, `0x00F6–0x00F7` and `0x00FB–0x00FF`; the address applies immediately,
+  speed and parity after a power cycle. Reset is `0x00FB=0` on the module address, not a broadcast.
+- N4AIA08 was checked on a live module; N4AIB16 and N4AIC24 are documented only. No dependency
+  change: the `modbus-connection` floor stays 4.12.4.
+
 ## 0.10.0 - 2026-12-10
 
 The RYR relay line is supported: 4/8/16/32 relays without inputs, a state mask, coils, command

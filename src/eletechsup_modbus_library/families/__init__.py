@@ -6,6 +6,7 @@ from .base import DeviceFamily
 
 __all__ = [
     "FAMILY_10IOAXX",
+    "FAMILY_N4AIA",
     "FAMILY_N4VIA02",
     "FAMILY_PT21A01",
     "FAMILY_PTA9B01",
@@ -23,6 +24,10 @@ def __getattr__(name: str) -> object:  # noqa: PLR0911
         from .family_10ioaxx import FAMILY_10IOAXX  # noqa: PLC0415
 
         return FAMILY_10IOAXX
+    if name == "FAMILY_N4AIA":
+        from .family_n4aia import FAMILY_N4AIA  # noqa: PLC0415
+
+        return FAMILY_N4AIA
     if name == "FAMILY_N4VIA02":
         from .family_n4via02 import FAMILY_N4VIA02  # noqa: PLC0415
 

@@ -50,6 +50,7 @@ from .errors import (
 )
 from .families import (
     FAMILY_10IOAXX,
+    FAMILY_N4AIA,
     FAMILY_N4VIA02,
     FAMILY_PT21A01,
     FAMILY_PTA9B01,
@@ -74,7 +75,7 @@ from .registry import (
     require_profile,
 )
 
-__version__: Final = "0.10.0"
+__version__: Final = "0.11.0"
 
 __all__ = [
     "BAUDRATES",
@@ -82,6 +83,7 @@ __all__ = [
     "COIL_OUTPUT_START",
     "DEFAULT_PARITY_CODES",
     "FAMILY_10IOAXX",
+    "FAMILY_N4AIA",
     "FAMILY_N4VIA02",
     "FAMILY_PT21A01",
     "FAMILY_PTA9B01",

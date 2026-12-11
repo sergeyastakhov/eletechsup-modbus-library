@@ -58,6 +58,9 @@ MODELS = [
     "10IOA04",
     "10IOA08",
     "10IOA12",
+    "N4AIA08",
+    "N4AIB16",
+    "N4AIC24",
     "N4VIA02 1 A",
     "N4VIA02 2 A",
     "N4VIA02 5 A",
@@ -83,6 +86,7 @@ def test_builtin_registry_holds_all_families() -> None:
     assert sorted(PROFILES) == MODELS
     assert families() == (
         "10ioaxx",
+        "n4aia",
         "n4via02",
         "pt21a01",
         "pta9b01",
@@ -450,15 +454,15 @@ def test_foreign_profile_does_not_change_builtin_reading() -> None:
             *PROFILES.values(),
             synthetic_profile(
                 family=synthetic_family(
-                    key="n4aia", layout=_PendingLayout, has_service_block=False
+                    key="foreign", layout=_PendingLayout, has_service_block=False
                 ),
-                model="N4AIA08",
-                product_ids=(2508,),
+                model="N4AIA99",
+                product_ids=(9999,),
             ),
         ]
     )
     assert profile_for_model("10IOA08", registry) is require_profile("10IOA08")
-    assert profile_for_model("N4AIA08", registry).family.has_service_block is False
+    assert profile_for_model("N4AIA99", registry).family.has_service_block is False
 
 
 def test_mask_layout_builds_the_mask_components(mock_modbus_unit) -> None:

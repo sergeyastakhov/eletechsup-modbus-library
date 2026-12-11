@@ -51,7 +51,10 @@ class N4AIAAnalog16(Component):
 `repeating_group` с фиксированным count статичен, поэтому для 8/16/24 каналов остаются три
 маленьких класса-обёртки: у каждого только диапазон и одна строка `channels`. Это лучше 24
 полей: адрес канала задаётся индексом, а не именем поля, и профиль не зависит от того, как
-называется поле у компонента.
+называется поле у компонента. Базовые `_AnalogChannels(Component)` и
+`_CorrectionChannels(Component)` объявляют `channels: list[...]` и методы индексного доступа;
+наследники подставляют конкретный `repeating_group`, поэтому `self.channels` типизирован без
+`cast` и `getattr`.
 
 | Модель | Аналоговый компонент | Диапазон `FC04` | Массив |
 |---|---|---|---|
@@ -67,7 +70,8 @@ class N4AIAAnalog16(Component):
 Профиль хранит `AnalogChannel` для имён сущностей и клемм, но доступ к регистру идёт по
 индексу. Ключи генерируются, а не перечисляются: `current_1`…`current_N` и `voltage_1`,
 `voltage_2`; клеммы — `I1`…`I22`, `V1+`, `V2+`. В `EletechsupDevice` добавляется небольшой
-индексный адаптер: если у компонента есть `channel_value(index)`/`write_channel(index, value)`,
+индексный адаптер: runtime-checkable `Protocol` с `channel_value(index)` /
+`correction_value(index)` / `write_channel(index, value)`; если компонент ему соответствует,
 используется он, иначе сохраняется прежний доступ по `spec.key` для старых семейств.
 
 ### Только FC04 в обычном опросе
@@ -111,7 +115,7 @@ class N4AIAAnalog16(Component):
 `state_component()` возвращает `None`, `digital_inputs = digital_outputs = 0`.
 `write_digital_output` и `write_digital_outputs_mask` поднимают `UnsupportedOperationError`;
 цифровая команда отклоняется общей проверкой канала до раскладки, поэтому кадр не уходит.
-Опрос состояния на модели без состояния также отклоняется, как у N4VIA02.
+Опрос состояния не отправляет кадров и оставляет состояние `None`, как у N4VIA02.
 
 ### План чтения
 

@@ -3,11 +3,12 @@
 Async Modbus RTU protocol library for Eletechsup modules. It owns the register map, the value
 decoding and the write rules; it does not own the transport and does not depend on Home Assistant.
 
-Eight families are supported: **10IOAXX** — industrial IO modules with N opto-isolated inputs and N
+Nine families are supported: **10IOAXX** — industrial IO modules with N opto-isolated inputs and N
 relays on RS485 — **RYR** — 4/8/16/32-channel relay modules without inputs, controlled by per-channel
 command registers — **R4D7G04** — four relays, two discrete inputs and three analog inputs (current,
-0–10 V, 0–24 V) — the measurement-only **N4VIA02** with two voltage and current channels — and the
-temperature readers **PT21A01/PT22B01**, **PTDNC04**, **PTA9B01** and its unmarked clone. A family is
+0–10 V, 0–24 V) — the measurement-only **N4VIA02** with two voltage and current channels — the
+measurement-only **N4AIA** with 8, 16 or 24 inputs — and the temperature readers **PT21A01/PT22B01**,
+**PTDNC04**, **PTA9B01** and its unmarked clone. A family is
 described once: the register-map layout, the link parameters, the correction kind and the service block
 live in a `DeviceFamily`, while each model's profile points at it and declares only what differs —
 channel counts, product IDs, analog channels and hardware variants. Every documented measurement range
@@ -126,6 +127,22 @@ voltage = device.analog_input(2)  # I1±, in V
 await device.async_set_correction(0, 1200)  # wrong values spoil the channel
 ```
 
+The N4AIA measures 8, 16 or 24 analog inputs and has no outputs. Measurements are read from `FC04` in
+one request per model; the holding mirror `0x00A0` is not polled. The coefficient is applied by the
+device, so the library decodes the returned word and must not multiply it again:
+
+```python
+from eletechsup_modbus_library import EletechsupDevice, require_profile
+
+device = EletechsupDevice(unit, require_profile("N4AIA08"))
+await device.async_update_analog()  # one FC04 request: 0x0000 x8
+current = device.analog_input(0)  # I1, in mA
+await device.async_set_correction(0, 1250)  # device applies +25 %
+```
+
+N4AIA08 is checked on a live module; N4AIB16 and N4AIC24 come from the documentation. Values above the
+nominal 20 mA are returned, not clamped: the ADC saturates at 2142 counts instead of 2000.
+
 The temperature readers expose temperature and resistance as analog channels. Corrections are
 absolute for PT21A01/PTDNC04/PTA9B01, offset for the clone, and are written without read-back:
 
@@ -179,6 +196,9 @@ PT21A01, PTDNC04, PTA9B01 and its clone are write-only: when `family.correction_
 | N4VIA02 1 A | — | — | I1/I2 (0–1 A), V1/V2 (0–30 V) | — |
 | N4VIA02 2 A | — | — | I1/I2 (0–2 A), V1/V2 (0–30 V) | — |
 | N4VIA02 5 A | — | — | I1/I2 (0–5 A), V1/V2 (0–30 V) | — |
+| N4AIA08 (live) | — | — | I1–I8 (0–20 mA) | 2508 |
+| N4AIB16 (documented) | — | — | I1–I15 (0–20 mA), V1+ (0–30 V) | 2516 |
+| N4AIC24 (documented) | — | — | I1–I22 (0–20 mA), V1+/V2+ (0–30 V) | 2524 |
 
 | Temperature reader | Channels | Values | Corrections |
 |---|---|---|---|
@@ -192,6 +212,11 @@ the family has four profiles. PTDNC04 has two range profiles, each declaring `PT
 variants; its settings block is different from the other readers. The unmarked PTA9B01 clone uses the
 same map as the original but treats code 5 as 115200 and its corrections as offsets, so it is a
 separate family with a single profile.
+
+N4AIA is measurement-only: no relays, no discrete inputs and no state block. All models share the
+`FC04` map, but the profile decides how many channels are read and where the voltage channels sit
+(index 15 for B16, 22–23 for C24). Product ID is read from `0x00F7`, so the model is detected instead
+of chosen by marking.
 
 Catalogue articles such as `10IOA0112VR` differ in power supply and enclosure only; the protocol is
 the same, so profiles use the base model name. Temperature profiles add the documented range to the
@@ -279,7 +304,8 @@ for 10IOAXX, in
 in
 [the R4D7G04 facts](https://github.com/sergeyastakhov/eletechsup-modbus-library/blob/main/docs/r4d7g04/DEVICE-FACTS.md)
 and in
-[the N4VIA02 facts](https://github.com/sergeyastakhov/eletechsup-modbus-library/blob/main/docs/n4via02/DEVICE-FACTS.md).
+[the N4VIA02 facts](https://github.com/sergeyastakhov/eletechsup-modbus-library/blob/main/docs/n4via02/DEVICE-FACTS.md)
+and [the N4AIA facts](https://github.com/sergeyastakhov/eletechsup-modbus-library/blob/main/docs/n4aia/DEVICE-FACTS.md).
 The temperature readers are documented in
 [PT21A01/PT22B01](https://github.com/sergeyastakhov/eletechsup-modbus-library/blob/main/docs/pt21a01/DEVICE-FACTS.md),
 [PTDNC04](https://github.com/sergeyastakhov/eletechsup-modbus-library/blob/main/docs/ptdnc04/DEVICE-FACTS.md)

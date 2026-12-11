@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.12.0 - 2026-12-12
+
+The N43VD04 four-channel voltage meter is supported: three ranges, one `FC03` block, a
+device-applied coefficient and a speed-code reset.
+
+- New family `n43vd04` with profiles `N43VD04 5 V`, `N43VD04 10 V` and `N43VD04 20 V`. The version is
+  not readable over the bus, so it is chosen by the board marking. There is no Product ID.
+- Measurements are four unsigned words in `0x0000–0x0003`, read in one `FC03` request and decoded as
+  `raw / 100` V. Values above the nominal range are returned, not clamped; the 10 V version saturates
+  near 13.22 V. Reverse polarity has no sign bit and can look like a positive voltage.
+- The coefficient `0x0070–0x0073` is applied by the device and read back; the library does not
+  multiply the measurement again. A correction of 1250 turns raw 498 into 624 (6.24 V).
+- Settings are one window `0x00FB–0x00FE` (reset, delay, address, speed); `0x00FF` and parity do not
+  exist on the tested module. Address 1–254 applies immediately; speed and the 40 ms delay steps apply
+  after a power cycle.
+- Factory reset is speed code 5 in `0x00FE`; it reads back as 5 before the restart and returns address
+  1, 9600, delay 0 and coefficients 1000 after it. Codes 6–10 are normalized by the device to 5 and
+  are rejected by the library. `0x00FB = 0` on the module address is not a reset.
+- The 10 V version was checked on a live module; 5 V and 20 V come from the documentation. No
+  dependency change: the `modbus-connection` floor stays 4.12.4.
+
 ## 0.11.0 - 2026-12-11
 
 The N4AIA analog input family is supported: 8, 16 or 24 channels, one `FC04` block and a

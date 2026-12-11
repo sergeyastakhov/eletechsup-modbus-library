@@ -8,6 +8,7 @@ __all__ = [
     "FAMILY_10IOAXX",
     "FAMILY_N4AIA",
     "FAMILY_N4VIA02",
+    "FAMILY_N43VD04",
     "FAMILY_PT21A01",
     "FAMILY_PTA9B01",
     "FAMILY_PTA9B01_CLONE",
@@ -18,7 +19,7 @@ __all__ = [
 ]
 
 
-def __getattr__(name: str) -> object:  # noqa: PLR0911
+def __getattr__(name: str) -> object:  # noqa: C901, PLR0911
     """Load a family description on first use, avoiding an import cycle."""
     if name == "FAMILY_10IOAXX":
         from .family_10ioaxx import FAMILY_10IOAXX  # noqa: PLC0415
@@ -28,6 +29,10 @@ def __getattr__(name: str) -> object:  # noqa: PLR0911
         from .family_n4aia import FAMILY_N4AIA  # noqa: PLC0415
 
         return FAMILY_N4AIA
+    if name == "FAMILY_N43VD04":
+        from .family_n43vd04 import FAMILY_N43VD04  # noqa: PLC0415
+
+        return FAMILY_N43VD04
     if name == "FAMILY_N4VIA02":
         from .family_n4via02 import FAMILY_N4VIA02  # noqa: PLC0415
 

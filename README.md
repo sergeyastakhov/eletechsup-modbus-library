@@ -3,11 +3,12 @@
 Async Modbus RTU protocol library for Eletechsup modules. It owns the register map, the value
 decoding and the write rules; it does not own the transport and does not depend on Home Assistant.
 
-Nine families are supported: **10IOAXX** — industrial IO modules with N opto-isolated inputs and N
+Ten families are supported: **10IOAXX** — industrial IO modules with N opto-isolated inputs and N
 relays on RS485 — **RYR** — 4/8/16/32-channel relay modules without inputs, controlled by per-channel
 command registers — **R4D7G04** — four relays, two discrete inputs and three analog inputs (current,
 0–10 V, 0–24 V) — the measurement-only **N4VIA02** with two voltage and current channels — the
-measurement-only **N4AIA** with 8, 16 or 24 inputs — and the temperature readers **PT21A01/PT22B01**,
+measurement-only **N4AIA** with 8, 16 or 24 inputs — the measurement-only **N43VD04** with four
+voltage inputs — and the temperature readers **PT21A01/PT22B01**,
 **PTDNC04**, **PTA9B01** and its unmarked clone. A family is
 described once: the register-map layout, the link parameters, the correction kind and the service block
 live in a `DeviceFamily`, while each model's profile points at it and declares only what differs —
@@ -143,6 +144,26 @@ await device.async_set_correction(0, 1250)  # device applies +25 %
 N4AIA08 is checked on a live module; N4AIB16 and N4AIC24 come from the documentation. Values above the
 nominal 20 mA are returned, not clamped: the ADC saturates at 2142 counts instead of 2000.
 
+The N43VD04 measures four voltages and comes in 5 V, 10 V and 20 V versions. The version is not
+readable over the bus, so it is chosen by the profile (`N43VD04 10 V`). The four words are one `FC03`
+request; the coefficient is applied by the device. The address applies immediately, speed and delay
+after a power cycle, and the factory reset is speed code 5:
+
+```python
+from eletechsup_modbus_library import EletechsupDevice, require_profile
+
+device = EletechsupDevice(unit, require_profile("N43VD04 10 V"))
+await device.async_update_analog()  # one FC03 request: 0x0000 x4
+voltage = device.analog_input(0)  # V1, in V
+await device.async_set_correction(0, 1250)  # device applies +25 %
+await device.async_factory_reset()  # 0x00FE = 5, takes effect after a restart
+```
+
+The 10 V version is checked on a live module; the 5 V and 20 V versions come from the documentation.
+The module saturates near 13.22 V on the 10 V version, above the nominal 10 V, and the library does
+not clamp it. Reverse polarity is not detectable: the word is unsigned and can look like a positive
+voltage.
+
 The temperature readers expose temperature and resistance as analog channels. Corrections are
 absolute for PT21A01/PTDNC04/PTA9B01, offset for the clone, and are written without read-back:
 
@@ -199,6 +220,9 @@ PT21A01, PTDNC04, PTA9B01 and its clone are write-only: when `family.correction_
 | N4AIA08 (live) | — | — | I1–I8 (0–20 mA) | 2508 |
 | N4AIB16 (documented) | — | — | I1–I15 (0–20 mA), V1+ (0–30 V) | 2516 |
 | N4AIC24 (documented) | — | — | I1–I22 (0–20 mA), V1+/V2+ (0–30 V) | 2524 |
+| N43VD04 5 V (documented) | — | — | V1–V4 (0–5 V) | — |
+| N43VD04 10 V (live) | — | — | V1–V4 (0–10 V) | — |
+| N43VD04 20 V (documented) | — | — | V1–V4 (0–20 V) | — |
 
 | Temperature reader | Channels | Values | Corrections |
 |---|---|---|---|
@@ -217,6 +241,13 @@ N4AIA is measurement-only: no relays, no discrete inputs and no state block. All
 `FC04` map, but the profile decides how many channels are read and where the voltage channels sit
 (index 15 for B16, 22–23 for C24). Product ID is read from `0x00F7`, so the model is detected instead
 of chosen by marking.
+
+N43VD04 is also measurement-only: four voltage inputs, no state block and no digital channels. Its
+5/10/20 V version is not visible over the bus, so each range is a profile and the model is chosen by
+marking. Measurements are one `FC03` request at `0x0000`; the settings block is `0x00FB–0x00FE`,
+without a parity register or `0x00FF`. Address 254 is the tested maximum and applies immediately;
+speed and the 40 ms delay steps apply after a power cycle; factory reset is speed code 5 and also
+applies after a restart.
 
 Catalogue articles such as `10IOA0112VR` differ in power supply and enclosure only; the protocol is
 the same, so profiles use the base model name. Temperature profiles add the documented range to the
@@ -242,7 +273,8 @@ dependency Home Assistant pins exactly (2026.10.1–2026.10.4 pin 4.12.4, so the
 - Defaults: 9600 baud, 8 data bits, no parity, 1 stop bit. The address range and its writability are
   declared by the family: 10IOAXX uses 1–63 and switches, so `async_write_bus_address()` refuses before
   a frame; RYR uses 1–63 and DIP switches, with the same refusal; R4D7G04 documents 1–248 and applies
-  a written address immediately; PT21A01 goes up to 254; PTDNC04 and PTA9B01 stop at 247.
+  a written address immediately; PT21A01 goes up to 254; N43VD04 takes 1–254, tested up to 254;
+  PTDNC04 and PTA9B01 stop at 247.
 - Temperature readers: PT21A01 reads `0x0000`/`0x0020` as single registers; PTDNC04 reads four words
   from each of those blocks; PTA9B01 reads `0x0000`–`0x0006` as one block. PTDNC04's `0x00F5` selects
   0,1 °C or 0,01 °C; resistance is always 0,1 Ω. Corrections are absolute except on the clone, where
@@ -283,6 +315,12 @@ dependency Home Assistant pins exactly (2026.10.1–2026.10.4 pin 4.12.4, so the
   passes any 16-bit word, and the integration warns that a wrong value spoils the channel. The
   undocumented block `0x00A0`–`0x00A3` is not polled and is readable through the family layout for
   diagnostics.
+- N43VD04 reads four unsigned voltages from `0x0000`–`0x0003` in one `FC03` request and coefficients
+  from `0x0070`–`0x0073`; the device applies the coefficient. Settings are only `0x00FB`–`0x00FE`
+  (reset, delay, address, speed) — `0x00FF` and parity do not exist on the tested module. Speed and
+  the 40 ms delay apply after a power cycle; the address applies immediately. Factory reset is speed
+  code 5 and also applies after a restart. Reverse polarity has no sign and can look like a positive
+  voltage; the library returns the word as data and does not clamp it to the nominal range.
 - N4VIA02 resets on its own address (`0x00FB=0`); the factory defaults (address 1, 9600 8N1, delay 0)
   and the factory calibration apply only after a power cycle, so `async_factory_reset()` does not
   verify the result. The hardware `RES` behaves the same, and re-writing the address and speed before
@@ -294,8 +332,9 @@ dependency Home Assistant pins exactly (2026.10.1–2026.10.4 pin 4.12.4, so the
   speed is set by DIP switches and is not writable; its parity still applies after a power cycle.
 - The factory reset (`0x00FB`) is available as a method but is not exposed by the integration. On
   R4D7G04 the reset is speed code 8 in `0x00FE` on the module address, so no special unit is needed;
-  RYR writes 0 to `0x00FB` on the module address and does not use a broadcast; a family that resets by
-  a frame declares `family.reset_unit_id` when the frame targets another address.
+  RYR writes 0 to `0x00FB` on the module address and does not use a broadcast; N43VD04 resets with
+  speed code 5, which takes effect after a restart, so it also needs no special unit; a family that
+  resets by a frame declares `family.reset_unit_id` when the frame targets another address.
 
 Device facts, the register map and the differences between firmware versions are documented in
 [the library documentation](https://github.com/sergeyastakhov/eletechsup-modbus-library/blob/main/docs/10ioaxx/DEVICE-FACTS.md)
@@ -305,7 +344,8 @@ in
 [the R4D7G04 facts](https://github.com/sergeyastakhov/eletechsup-modbus-library/blob/main/docs/r4d7g04/DEVICE-FACTS.md)
 and in
 [the N4VIA02 facts](https://github.com/sergeyastakhov/eletechsup-modbus-library/blob/main/docs/n4via02/DEVICE-FACTS.md)
-and [the N4AIA facts](https://github.com/sergeyastakhov/eletechsup-modbus-library/blob/main/docs/n4aia/DEVICE-FACTS.md).
+and [the N4AIA facts](https://github.com/sergeyastakhov/eletechsup-modbus-library/blob/main/docs/n4aia/DEVICE-FACTS.md)
+and [the N43VD04 facts](https://github.com/sergeyastakhov/eletechsup-modbus-library/blob/main/docs/n43vd04/DEVICE-FACTS.md).
 The temperature readers are documented in
 [PT21A01/PT22B01](https://github.com/sergeyastakhov/eletechsup-modbus-library/blob/main/docs/pt21a01/DEVICE-FACTS.md),
 [PTDNC04](https://github.com/sergeyastakhov/eletechsup-modbus-library/blob/main/docs/ptdnc04/DEVICE-FACTS.md)

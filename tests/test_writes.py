@@ -310,6 +310,61 @@ async def test_family_without_service_block_skips_the_settings(
     assert writes == []
 
 
+async def test_a_settings_field_without_a_setter_is_written_by_name(
+    mock_modbus_unit, writes: list
+) -> None:
+    """The PT temperature unit has no setter, so the block writes it by field name."""
+    device = EletechsupDevice(mock_modbus_unit, require_profile("PT21A01 A"))
+
+    await device.settings.write("temperature_unit", 1)
+
+    assert [(event.address, event.values) for event in writes] == [(0x00F9, [1])]
+    assert device.settings.raw("temperature_unit") == 1
+
+
+async def test_a_field_the_family_lacks_is_refused_before_the_bus(
+    mock_modbus_unit, writes: list
+) -> None:
+    """Writing a field another family has is an error, not a silent frame."""
+    device = EletechsupDevice(mock_modbus_unit, require_profile("PT21A01 A"))
+
+    with pytest.raises(UnsupportedOperationError):
+        await device.settings.write("resolution", 1)
+    assert writes == []
+
+
+async def test_a_field_validator_still_guards_the_named_write(
+    mock_modbus_unit, writes: list
+) -> None:
+    """The component validator runs before the frame even through the generic write."""
+    device = EletechsupDevice(mock_modbus_unit, require_profile("PT21A01 A"))
+
+    with pytest.raises(ValueError, match="outside"):
+        await device.settings.write("temperature_unit", 5)
+    assert writes == []
+
+
+async def test_a_named_write_reports_a_value_the_device_kept(
+    mock_modbus_unit, writes: list
+) -> None:
+    """A device that acknowledges but keeps its old word is reported."""
+
+    def keep_old(event) -> None:
+        mock_modbus_unit.holding[event.address] = 0
+
+    device = EletechsupDevice(mock_modbus_unit, require_profile("PT21A01 A"))
+    mock_modbus_unit.on_write(keep_old)
+
+    with pytest.raises(ValueNotStoredError) as error:
+        await device.settings.write("temperature_unit", 1)
+
+    assert (error.value.field, error.value.requested, error.value.stored) == (
+        "temperature_unit",
+        1,
+        0,
+    )
+
+
 async def test_settings_write_needs_the_block(mock_modbus_unit) -> None:
     """A family without settings has no block to write through."""
     device = EletechsupDevice(

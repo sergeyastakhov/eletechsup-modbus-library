@@ -592,6 +592,16 @@ class SettingsBlock(Block):
             raise ResetUnitRequiredError(self._profile.model, family.reset_unit_id)
         await reset_unit.write_register(HOLDING_FACTORY_RESET, FACTORY_RESET_VALUE)
 
+    async def write(self, field: str, value: int) -> None:
+        """Write one word of the settings block by field name and verify it.
+
+        The typed setters are the preferred API. This one serves a family field
+        that has no setter of its own, such as the PT temperature unit or the
+        PTDNC04 resolution: the component's declarative validator still checks
+        the value, and the block still reads the window back.
+        """
+        await self._write(field, value)
+
     async def _write(
         self,
         field: str,

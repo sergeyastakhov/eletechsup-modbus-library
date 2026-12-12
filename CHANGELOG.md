@@ -22,6 +22,9 @@ checks and error messages are unchanged.
 - The settings block replaces the snapshot: `device.settings` exposes `address`, `baudrate`, `parity`,
   `return_time_ms`, `relation`, the auto-report periods and `product_id`, plus `set_address`,
   `set_link`, `set_return_time`, `set_relation`, `set_auto_report*` and `factory_reset`.
+- A settings field without a setter is written by name: `await device.settings.write("temperature_unit",
+  1)`. The component validator still checks the value and the block still reads the window back, so a
+  family field such as the PT temperature unit or the PTDNC04 resolution stays writable.
 - `device.async_read_raw()` reads the registers straight from the unit, so a diagnostic dump does not
   replace cached values and does not notify listeners.
 - Hardware variants are removed: `variants`, `ensure_variant` and `UnknownVariantError` are gone. A

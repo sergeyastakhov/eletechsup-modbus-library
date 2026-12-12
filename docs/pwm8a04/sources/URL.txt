@@ -1,1 +1,9 @@
 URL : http://crccalc.com/
+URL : https://485io.com/series-1-c-9_10/pwm8a04-dc-12v-3ch-rs485-1hz20khz-duty-cycle-frequency-adjustable-pwm-square-wave-pulse-generator-modbus-rtu-p-859.html
+  Карточка товара PWM8A04_12V_485_A в магазине производителя (проверена 2026-12-12).
+  В пункте 8 описания: "PWM is TTL Level ,single channel maximum driving current 20MA,
+  3 channels total maximum driving current 28MA".
+  В PDF-руководстве тот же пункт 8 идёт без слов "TTL Level": "PWM single channel maximum
+  driving current 20MA, 3 channels total maximum driving current 28MA".
+  URL : https://485io.com/eletechsup/PWM8A04-1.rar
+    Архив с документацией (datasheet download на карточке товара), не скачивался.

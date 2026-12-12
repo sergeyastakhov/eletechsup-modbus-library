@@ -18,13 +18,19 @@ from eletechsup_modbus_library.const import (
     CorrectionKind,
     ResetStyle,
 )
-from eletechsup_modbus_library.errors import UnknownLayoutError
-from eletechsup_modbus_library.layouts import Layout
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping
+
+    from modbus_connection import ModbusUnit
+
+    from eletechsup_modbus_library.blocks import Blocks
+    from eletechsup_modbus_library.profiles import DeviceProfile
 
 __all__ = ["DeviceFamily"]
+
+#: A family knows how to build its blocks from a unit and a profile.
+BuildBlocks = "Callable[[ModbusUnit, DeviceProfile], Blocks]"
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,11 +41,16 @@ class DeviceFamily:
     correction; its models differ in channel counts, product IDs and hardware
     variants. The profile of a model points at one of these, so the family facts
     are written once instead of repeated per model.
+
+    ``setpoints_volatile`` states that written setpoints (frequency, duty cycle)
+    are lost when the device loses power: the caller has to write them again
+    after every reconnect. It describes the device, not the intent of the
+    caller, and defaults to ``False`` for families that keep their setpoints.
     """
 
     key: str
     name: str
-    layout: type[Layout]
+    build: Callable[[ModbusUnit, DeviceProfile], Blocks]
     min_address: int
     max_address: int
     baudrates: tuple[int, ...] = tuple(BAUDRATES.values())
@@ -53,18 +64,17 @@ class DeviceFamily:
     baudrate_writable: bool = True
     address_applies_immediately: bool = False
     bus_settings_need_power_cycle: bool = True
-    has_service_block: bool = True
     has_product_id: bool = True
     reset_unit_id: int | None = None
     reset_style: ResetStyle = ResetStyle.FRAME
     reset_code: int | None = None
     correction: CorrectionKind | None = None
     correction_readback: bool = True
+    setpoints_volatile: bool = False
 
     def __post_init__(self) -> None:
         """Reject a family the library cannot serve."""
-        if not isinstance(self.layout, type) or not issubclass(self.layout, Layout):
-            raise UnknownLayoutError(self.layout)
+        _validate_build(self.build, self.key)
         if self.parity_codes and set(self.parity_codes) != {"N", "O", "E"}:
             message = f"{self.key}: parity codes must define N, O and E, or be empty"
             raise ValueError(message)
@@ -85,6 +95,17 @@ class DeviceFamily:
             )
             raise ValueError(message)
         _validate_reset(self)
+
+
+def _validate_build(build: object, key: str) -> None:
+    """Reject a family whose blocks cannot be built at all.
+
+    The check takes ``object`` so it also guards callers that build a family from
+    untyped data, such as a configuration file or a test double.
+    """
+    if not callable(build):
+        message = f"{key}: build must be a callable returning Blocks"
+        raise ValueError(message)
 
 
 def _validate_baudrates(family: DeviceFamily) -> None:

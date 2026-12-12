@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 from types import MappingProxyType
 
 import pytest
@@ -9,19 +10,20 @@ from support import synthetic_family
 
 from eletechsup_modbus_library import (
     MAX_MODBUS_ADDRESS,
+    AnalogBlock,
     CorrectionKind,
     EletechsupDevice,
     Parity,
     ResetStyle,
     ResetUnitRequiredError,
-    UnknownVariantError,
+    SettingsBlock,
+    UnknownModelError,
     UnsupportedOperationError,
     ValueOutOfRangeError,
     family_for,
     profiles_for_family,
     require_profile,
 )
-from eletechsup_modbus_library.families.family_10ioaxx import IOAXXLayout
 from eletechsup_modbus_library.families.family_pt21a01 import (
     PT21A01Corrections,
     PT21A01Measurements,
@@ -74,7 +76,6 @@ def test_families_declare_their_quirks() -> None:
     assert pta.parity_codes == {}
     assert pta.reset_style is ResetStyle.SPEED_CODE
     assert pta.reset_code == 5
-    assert pta.has_service_block is False
     assert pta.correction is CorrectionKind.ABSOLUTE
 
     clone = family_for("pta9b01_clone")
@@ -101,10 +102,10 @@ async def test_pt21a01_fahrenheit_value(mock_modbus_unit) -> None:
     mock_modbus_unit.holding.update({0x0000: 795, 0x00F9: 1})
     device = EletechsupDevice(mock_modbus_unit, require_profile("PT21A01 A"))
 
-    await device.async_update_settings()
-    await device.async_update_analog()
+    await device.async_update(device.settings)
+    await device.async_update(device.analog)
 
-    assert device.analog_input(0) == pytest.approx(79.5)
+    assert device.analog.inputs[0].value == pytest.approx(79.5)
 
 
 async def test_pt21a01_reads_two_separate_words(mock_modbus_unit) -> None:
@@ -112,15 +113,15 @@ async def test_pt21a01_reads_two_separate_words(mock_modbus_unit) -> None:
     mock_modbus_unit.holding.update({0x0000: 219, 0x0020: 1001})
     device = EletechsupDevice(mock_modbus_unit, require_profile("PT21A01 A"))
 
-    await device.async_update_analog()
+    await device.async_update(device.analog)
 
     assert [(event.address, event.count) for event in mock_modbus_unit.read_events] == [
         (0x0000, 1),
         (0x0020, 1),
     ]
-    assert [channel.key for channel in device.analog_channels] == ["t", "r"]
-    assert device.analog_input(0) == pytest.approx(21.9)
-    assert device.analog_input(1) == pytest.approx(100.1)
+    assert [channel.key for channel in device.analog.inputs] == ["t", "r"]
+    assert device.analog.inputs[0].value == pytest.approx(21.9)
+    assert device.analog.inputs[1].value == pytest.approx(100.1)
 
 
 async def test_ptdnc04_reads_eight_channels(mock_modbus_unit) -> None:
@@ -137,15 +138,15 @@ async def test_ptdnc04_reads_eight_channels(mock_modbus_unit) -> None:
             0x0023: 1003,
         }
     )
-    device = EletechsupDevice(mock_modbus_unit, require_profile("PTDNC04 A"), variant="PT100")
+    device = EletechsupDevice(mock_modbus_unit, require_profile("PTDNC04 A"))
 
-    await device.async_update_analog()
+    await device.async_update(device.analog)
 
     assert [(event.address, event.count) for event in mock_modbus_unit.read_events] == [
         (0x0000, 4),
         (0x0020, 4),
     ]
-    assert [channel.key for channel in device.analog_channels] == [
+    assert [channel.key for channel in device.analog.inputs] == [
         "t0",
         "r0",
         "t1",
@@ -155,25 +156,37 @@ async def test_ptdnc04_reads_eight_channels(mock_modbus_unit) -> None:
         "t3",
         "r3",
     ]
-    assert device.analog_input(0) == pytest.approx(30.0)
-    assert device.analog_input(1) == pytest.approx(100.0)
-    assert device.analog_input(6) == pytest.approx(30.3)
+    assert device.analog.inputs[0].value == pytest.approx(30.0)
+    assert device.analog.inputs[1].value == pytest.approx(100.0)
+    assert device.analog.inputs[6].value == pytest.approx(30.3)
 
 
 async def test_ptdnc04_resolution_changes_only_temperature(mock_modbus_unit) -> None:
     """0x00F5=1 decodes temperature at 0.01 °C; resistance stays at 0.1 Ω."""
     mock_modbus_unit.holding.update({0x0000: 300, 0x0020: 1001, 0x00F5: 1})
-    device = EletechsupDevice(mock_modbus_unit, require_profile("PTDNC04 A"), variant="PT100")
+    device = EletechsupDevice(mock_modbus_unit, require_profile("PTDNC04 A"))
 
-    await device.async_update_settings()
-    await device.async_update_analog()
+    await device.async_update(device.settings)
+    await device.async_update(device.analog)
 
-    assert device.analog_input(0) == pytest.approx(3.0)
-    assert device.analog_input(1) == pytest.approx(100.1)
+    assert device.analog.inputs[0].value == pytest.approx(3.0)
+    assert device.analog.inputs[1].value == pytest.approx(100.1)
 
     mock_modbus_unit.holding[0x00F5] = 0
-    await device.async_update_settings()
-    assert device.analog_input(0) == pytest.approx(30.0)
+    await device.async_update(device.settings)
+    assert device.analog.inputs[0].value == pytest.approx(30.0)
+
+
+async def test_ptdnc04_reserved_words_are_one_group(mock_modbus_unit) -> None:
+    """0x00F6-0x00F9 stay four reserved words of one repeating group."""
+    mock_modbus_unit.holding.update({0x00F6: 1, 0x00F7: 2, 0x00F8: 3, 0x00F9: 4})
+    device = EletechsupDevice(mock_modbus_unit, require_profile("PTDNC04 A"))
+
+    await device.async_update(device.settings)
+
+    reserved = device.settings._component.reserved
+    assert len(reserved) == 4
+    assert [word.value for word in reserved] == [1, 2, 3, 4]
 
 
 async def test_write_only_correction_sends_one_frame_and_no_read(mock_modbus_unit) -> None:
@@ -182,11 +195,11 @@ async def test_write_only_correction_sends_one_frame_and_no_read(mock_modbus_uni
     writes = []
     mock_modbus_unit.on_write(writes.append)
 
-    await device.async_set_correction(0, 1000)
+    await device.analog.inputs[0].set_correction(1000)
 
     assert [(event.address, event.values) for event in writes] == [(0x0040, [1000])]
     assert mock_modbus_unit.read_events == []
-    assert device.correction(0) is None
+    assert device.analog.inputs[0].correction is None
 
 
 async def test_three_calibration_points_are_three_writes(mock_modbus_unit) -> None:
@@ -196,7 +209,7 @@ async def test_three_calibration_points_are_three_writes(mock_modbus_unit) -> No
     mock_modbus_unit.on_write(writes.append)
 
     for value in (1000, 1200, 1110):
-        await device.async_set_correction(0, value)
+        await device.analog.inputs[0].set_correction(value)
 
     assert [event.values for event in writes] == [[1000], [1200], [1110]]
     assert mock_modbus_unit.read_events == []
@@ -204,12 +217,12 @@ async def test_three_calibration_points_are_three_writes(mock_modbus_unit) -> No
 
 async def test_ptdnc04_calibration_is_three_writes_to_t0(mock_modbus_unit) -> None:
     """Each calibration point is one frame; the device accumulates them."""
-    device = EletechsupDevice(mock_modbus_unit, require_profile("PTDNC04 A"), variant="PT100")
+    device = EletechsupDevice(mock_modbus_unit, require_profile("PTDNC04 A"))
     writes = []
     mock_modbus_unit.on_write(writes.append)
 
     for value in (1000, 1200, 1110):
-        await device.async_set_correction(0, value)
+        await device.analog.inputs[0].set_correction(value)
 
     assert [(event.address, event.values) for event in writes] == [
         (0x0040, [1000]),
@@ -221,40 +234,44 @@ async def test_ptdnc04_calibration_is_three_writes_to_t0(mock_modbus_unit) -> No
 
 async def test_ptdnc04_index_maps_the_quantity_arrays(mock_modbus_unit) -> None:
     """Even channels are temperatures and odd channels are resistances."""
-    device = EletechsupDevice(mock_modbus_unit, require_profile("PTDNC04 A"), variant="PT100")
+    device = EletechsupDevice(mock_modbus_unit, require_profile("PTDNC04 A"))
     writes = []
     mock_modbus_unit.holding.update({0x0000: 300, 0x0020: 1001})
     mock_modbus_unit.on_write(writes.append)
 
-    await device.async_update_analog()
-    await device.async_set_correction(1, 1200)
+    await device.async_update(device.analog)
+    await device.analog.inputs[1].set_correction(1200)
 
-    assert device.analog_input(0) == pytest.approx(30.0)
-    assert device.analog_input(1) == pytest.approx(100.1)
+    assert device.analog.inputs[0].value == pytest.approx(30.0)
+    assert device.analog.inputs[1].value == pytest.approx(100.1)
     assert [(event.address, event.values) for event in writes] == [(0x0060, [1200])]
 
 
 async def test_pta9b01_and_clone_corrections_are_write_only(mock_modbus_unit) -> None:
     """Absolute and offset corrections both skip the read-back."""
-    for model, variant, address in (
-        ("PTA9B01 B", None, 0x0004),
-        ("PTA9B01 clone", None, 0x0004),
+    for model, address in (
+        ("PTA9B01 B", 0x0004),
+        ("PTA9B01 clone", 0x0004),
     ):
-        device = EletechsupDevice(mock_modbus_unit, require_profile(model), variant=variant)
+        device = EletechsupDevice(mock_modbus_unit, require_profile(model))
         writes = []
         mock_modbus_unit.on_write(writes.append)
 
-        await device.async_set_correction(0, 1200)
+        await device.analog.inputs[0].set_correction(1200)
 
         assert [(event.address, event.values) for event in writes] == [(address, [1200])]
         assert mock_modbus_unit.read_events == []
 
 
-def test_ptdnc04_profiles_use_the_right_components() -> None:
-    """The family layout is the four-channel one, not the mask layout."""
+def test_ptdnc04_profiles_use_the_right_blocks(mock_modbus_unit) -> None:
+    """The family builds the four-channel analog block, not the mask layout."""
     profile = require_profile("PTDNC04 A")
-    layout = profile.family.layout
-    assert layout is not IOAXXLayout
+    device = EletechsupDevice(mock_modbus_unit, profile)
+
+    assert isinstance(device.analog, AnalogBlock)
+    assert isinstance(device.settings, SettingsBlock)
+    assert device.digital is None
+    assert len(device.analog.inputs) == 8
     assert profile.analog_inputs[0].scale_setting == "resolution"
     assert profile.analog_inputs[1].scale_setting is None
 
@@ -265,12 +282,12 @@ async def test_pt21a01_address_254_and_rejects_255(mock_modbus_unit) -> None:
     writes = []
     mock_modbus_unit.on_write(writes.append)
 
-    assert await device.async_write_bus_address(254) == 254
+    assert await device.settings.set_address(254) == 254
     assert [(event.address, event.values) for event in writes] == [(0x00FD, [254])]
     assert mock_modbus_unit.read_events == []
 
     with pytest.raises(ValueOutOfRangeError):
-        await device.async_write_bus_address(255)
+        await device.settings.set_address(255)
     assert len(writes) == 1
 
 
@@ -281,9 +298,9 @@ async def test_pta9b01_has_no_parity_or_return_time(mock_modbus_unit) -> None:
     mock_modbus_unit.on_write(writes.append)
 
     with pytest.raises(UnsupportedOperationError):
-        await device.async_write_link_settings(parity=Parity.NONE)
+        await device.settings.set_link(parity=Parity.NONE)
     with pytest.raises(UnsupportedOperationError):
-        await device.async_set_return_time(100)
+        await device.settings.set_return_time(100)
     assert writes == []
 
 
@@ -293,7 +310,7 @@ async def test_pta9b01_reset_is_speed_code_five(mock_modbus_unit) -> None:
     writes = []
     mock_modbus_unit.on_write(writes.append)
 
-    await device.async_factory_reset()
+    await device.settings.factory_reset()
 
     assert [(event.address, event.values) for event in writes] == [(0x0003, [5])]
     assert mock_modbus_unit.read_events == []
@@ -306,7 +323,7 @@ async def test_clone_has_no_factory_reset(mock_modbus_unit) -> None:
     mock_modbus_unit.on_write(writes.append)
 
     with pytest.raises(UnsupportedOperationError):
-        await device.async_factory_reset()
+        await device.settings.factory_reset()
     assert writes == []
 
 
@@ -319,22 +336,22 @@ async def test_pt21a01_reset_needs_the_special_unit(
     mock_modbus_unit.on_write(writes.append)
 
     with pytest.raises(ResetUnitRequiredError) as error:
-        await device.async_factory_reset()
+        await device.settings.factory_reset()
     assert error.value.unit_id == 0xFF
     assert writes == []
 
     reset = mock_modbus_connection.for_unit(0xFF)
-    await device.async_factory_reset(reset_unit=reset)
+    await device.settings.factory_reset(reset_unit=reset)
     assert reset.holding[0x00FB] == 0
 
 
 async def test_ptdnc04_resets_on_the_module_address(mock_modbus_unit) -> None:
     """PTDNC04 has no special reset unit; 0xFB is written on the device."""
-    device = EletechsupDevice(mock_modbus_unit, require_profile("PTDNC04 A"), variant="PT100")
+    device = EletechsupDevice(mock_modbus_unit, require_profile("PTDNC04 A"))
     writes = []
     mock_modbus_unit.on_write(writes.append)
 
-    await device.async_factory_reset()
+    await device.settings.factory_reset()
 
     assert [(event.address, event.values) for event in writes] == [(0x00FB, [0])]
     assert mock_modbus_unit.read_events == []
@@ -346,13 +363,13 @@ async def test_pt21a01_settings_are_one_block(mock_modbus_unit) -> None:
     writes = []
     mock_modbus_unit.on_write(writes.append)
 
-    await device.async_update_settings()
+    await device.async_update(device.settings)
     assert [(event.address, event.count) for event in mock_modbus_unit.read_events] == [(0x00F9, 7)]
 
-    await device.async_set_auto_report(2)
+    await device.settings.set_auto_report(2)
 
     assert [(event.address, event.values) for event in writes] == [(0x00FA, [2])]
-    assert device.settings_snapshot.auto_report_seconds == 2
+    assert device.settings.auto_report_seconds == 2
 
 
 async def test_pta9b01_reads_the_whole_block(mock_modbus_unit) -> None:
@@ -360,11 +377,11 @@ async def test_pta9b01_reads_the_whole_block(mock_modbus_unit) -> None:
     mock_modbus_unit.holding.update({0x0000: 219, 0x0001: 1001, 0x0002: 7, 0x0003: 3})
     device = EletechsupDevice(mock_modbus_unit, require_profile("PTA9B01 B"))
 
-    await device.async_update_analog()
+    await device.async_update(device.analog)
 
     assert [(event.address, event.count) for event in mock_modbus_unit.read_events] == [(0x0000, 7)]
-    assert device.analog_input(0) == pytest.approx(21.9)
-    assert device.analog_input(1) == pytest.approx(100.1)
+    assert device.analog.inputs[0].value == pytest.approx(21.9)
+    assert device.analog.inputs[1].value == pytest.approx(100.1)
 
 
 async def test_pta9b01_never_reads_above_the_map(mock_modbus_unit) -> None:
@@ -383,10 +400,10 @@ async def test_pta9b01_speed_is_changeable(mock_modbus_unit) -> None:
     writes = []
     mock_modbus_unit.on_write(writes.append)
 
-    await device.async_write_link_settings(baudrate=19200)
+    await device.settings.set_link(baudrate=19200)
 
     assert [(event.address, event.values) for event in writes] == [(0x0003, [4])]
-    assert device.settings_snapshot.baudrate == 19200
+    assert device.settings.baudrate == 19200
 
 
 async def test_pta9b01_settings_are_one_block(mock_modbus_unit) -> None:
@@ -396,13 +413,13 @@ async def test_pta9b01_settings_are_one_block(mock_modbus_unit) -> None:
     writes = []
     mock_modbus_unit.on_write(writes.append)
 
-    await device.async_update_settings()
+    await device.async_update(device.settings)
 
     assert [(event.address, event.count) for event in mock_modbus_unit.read_events] == [(0x0000, 7)]
 
-    await device.async_set_auto_report(1)
+    await device.settings.set_auto_report(1)
     assert [(event.address, event.values) for event in writes] == [(0x0006, [1])]
-    assert device.settings_snapshot.auto_report_seconds == 1
+    assert device.settings.auto_report_seconds == 1
 
 
 async def test_pta9b01_address_247_and_248(mock_modbus_unit) -> None:
@@ -411,30 +428,30 @@ async def test_pta9b01_address_247_and_248(mock_modbus_unit) -> None:
     writes = []
     mock_modbus_unit.on_write(writes.append)
 
-    assert await device.async_write_bus_address(247) == 247
+    assert await device.settings.set_address(247) == 247
     assert [(event.address, event.values) for event in writes] == [(0x0002, [247])]
 
     with pytest.raises(ValueOutOfRangeError):
-        await device.async_write_bus_address(248)
+        await device.settings.set_address(248)
     assert len(writes) == 1
 
 
 async def test_ptdnc04_address_and_return_time_limits(mock_modbus_unit) -> None:
     """The four-channel family stops at 247 and at 1000 ms of delay."""
-    device = EletechsupDevice(mock_modbus_unit, require_profile("PTDNC04 A"), variant="PT100")
+    device = EletechsupDevice(mock_modbus_unit, require_profile("PTDNC04 A"))
     writes = []
     mock_modbus_unit.on_write(writes.append)
 
-    assert await device.async_write_bus_address(247) == 247
+    assert await device.settings.set_address(247) == 247
     assert [(event.address, event.values) for event in writes] == [(0x00FD, [247])]
 
     with pytest.raises(ValueOutOfRangeError):
-        await device.async_write_bus_address(248)
+        await device.settings.set_address(248)
 
-    await device.async_set_return_time(1000)
+    await device.settings.set_return_time(1000)
     assert mock_modbus_unit.holding[0x00FC] == 1000
     with pytest.raises(ValueOutOfRangeError):
-        await device.async_set_return_time(1001)
+        await device.settings.set_return_time(1001)
 
 
 def test_clone_is_an_offset_family_without_reset() -> None:
@@ -453,10 +470,10 @@ async def test_clone_writes_115200_as_code_five(mock_modbus_unit) -> None:
     writes = []
     mock_modbus_unit.on_write(writes.append)
 
-    await device.async_write_link_settings(baudrate=115200)
+    await device.settings.set_link(baudrate=115200)
 
     assert [(event.address, event.values) for event in writes] == [(0x0003, [5])]
-    assert device.settings_snapshot.baudrate == 115200
+    assert device.settings.baudrate == 115200
 
 
 def test_empty_parity_and_speed_reset_are_valid_family_facts() -> None:
@@ -470,29 +487,27 @@ def test_empty_parity_and_speed_reset_are_valid_family_facts() -> None:
         synthetic_family(reset_style=ResetStyle.FRAME, reset_code=5)
 
 
-def test_ptdnc04_device_keeps_the_sensor_type_variant(mock_modbus_unit) -> None:
-    """The sensor type is the profile variant and reaches the device."""
-    device = EletechsupDevice(mock_modbus_unit, require_profile("PTDNC04 A"), variant="PT1000")
-
-    assert device.variant == "PT1000"
-    assert not hasattr(device, "sensor_type")
-
-
-def test_ptdnc04_device_requires_the_variant(mock_modbus_unit) -> None:
-    """The sensor type is not guessed: a missing or unknown one is an error."""
+def test_ptdnc04_device_keeps_the_sensor_type_out_of_the_api(mock_modbus_unit) -> None:
+    """The sensor type is not a runtime choice any more: no profile declares variants."""
     profile = require_profile("PTDNC04 A")
+    device = EletechsupDevice(mock_modbus_unit, profile)
 
-    with pytest.raises(UnknownVariantError):
-        EletechsupDevice(mock_modbus_unit, profile)
-    with pytest.raises(UnknownVariantError):
-        EletechsupDevice(mock_modbus_unit, profile, variant="PT500")
+    assert not hasattr(device, "variant")
+    assert not hasattr(profile, "variants")
+    assert "variant" not in inspect.signature(EletechsupDevice).parameters
+
+
+def test_ptdnc04_device_requires_a_registered_model() -> None:
+    """The sensor type is not guessed: only the registered models can be built."""
+    with pytest.raises(UnknownModelError):
+        require_profile("PTDNC04 C")
 
 
 def test_a_variant_on_a_profile_without_one_is_rejected(mock_modbus_unit) -> None:
-    """A range profile has no hardware choice, so a variant is an error."""
-    with pytest.raises(UnknownVariantError):
+    """The removed argument is refused instead of being silently ignored."""
+    with pytest.raises(TypeError):
         EletechsupDevice(
             mock_modbus_unit,
             require_profile("PT21A01 A"),
-            variant="PT100",
+            variant="PT100",  # type: ignore[call-arg]
         )

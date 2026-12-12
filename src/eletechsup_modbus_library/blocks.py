@@ -1,0 +1,684 @@
+"""Blocks: the sub-systems a family can have.
+
+A block owns its components, its poll and its writes. A block the family does not
+have is not created at all, so a caller sees ``None`` instead of a stub that
+raises. Channels of a block are the objects a caller and the integration iterate.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, ClassVar, Protocol, runtime_checkable
+
+from modbus_connection.model import ComponentGroup
+
+from .channels import AnalogChannel, DigitalInput, DigitalOutput, PwmChannel
+from .const import (
+    BAUDRATE_CODES,
+    COIL_OUTPUT_START,
+    FACTORY_RESET_VALUE,
+    HOLDING_FACTORY_RESET,
+    HOLDING_OUTPUTS,
+    MAX_AUTO_REPORT_SECONDS,
+    Parity,
+    RelationMode,
+    ResetStyle,
+)
+from .errors import (
+    ChannelOutOfRangeError,
+    ResetUnitRequiredError,
+    UnsupportedOperationError,
+    UnsupportedValueError,
+    ValueNotStoredError,
+    ValueOutOfRangeError,
+)
+from .values import register_word
+
+if TYPE_CHECKING:
+    from modbus_connection import ModbusUnit
+    from modbus_connection.model import Component, Raw
+
+    from .commands import DOControlCommand
+    from .profiles import AnalogChannelSpec, DeviceProfile, PwmChannelSpec
+
+__all__ = [
+    "AnalogBlock",
+    "Block",
+    "Blocks",
+    "DigitalBlock",
+    "PwmBlock",
+    "ServiceBlock",
+    "SettingsBlock",
+]
+
+#: A model with more outputs than this keeps the high half in a second register.
+MAX_SINGLE_WORD_OUTPUTS = 16
+
+_PARITY_BY_NAME: dict[str, Parity] = {
+    "N": Parity.NONE,
+    "O": Parity.ODD,
+    "E": Parity.EVEN,
+}
+_PARITY_NAME_BY_VALUE: dict[Parity, str] = {
+    parity: name for name, parity in _PARITY_BY_NAME.items()
+}
+_WORD_MAX = 0xFFFF
+
+
+@runtime_checkable
+class _ChannelReader(Protocol):
+    """A component that exposes its channels as an indexable array of words."""
+
+    def channel_value(self, channel: int) -> int | None: ...
+
+
+@runtime_checkable
+class _CorrectionReader(Protocol):
+    """A component that exposes indexed correction words."""
+
+    def correction_value(self, channel: int) -> int | None: ...
+
+
+@runtime_checkable
+class _ChannelWriter(Protocol):
+    """A component that writes one channel of an array."""
+
+    async def write_channel(self, channel: int, value: int) -> None: ...
+
+
+def _as_int(value: object) -> int | None:
+    """Return an integer register value, or ``None`` when nothing was read."""
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def _field(component: object, name: str | None) -> int | None:
+    """Read a raw component field, tolerating an absent name."""
+    if component is None or name is None:
+        return None
+    return _as_int(getattr(component, name, None))
+
+
+class Block:
+    """One sub-system: its components, its poll and its raw dump."""
+
+    name: ClassVar[str]
+    #: ``False`` for a block that is read only when the caller asks for it.
+    polled: ClassVar[bool] = True
+
+    def __init__(
+        self,
+        unit: ModbusUnit,
+        profile: DeviceProfile,
+        *components: Component,
+    ) -> None:
+        """Pool the components so one poll sends the fewest requests."""
+        self._unit = unit
+        self._profile = profile
+        self._components = components
+        self._group = ComponentGroup(unit, components)
+
+    @property
+    def profile(self) -> DeviceProfile:
+        """The model this block belongs to."""
+        return self._profile
+
+    async def async_update(self) -> None:
+        """Read every component of the block and notify their listeners."""
+        await self._group.async_update()
+
+    async def async_read_raw(self) -> Raw:
+        """Read the block's registers without touching cached values.
+
+        The registers are read straight from the unit rather than through the
+        components: a dump taken for diagnostics must not replace the values the
+        entities are showing and must not notify listeners.
+        """
+        return await self._read_components(self._components)
+
+    async def _read_components(self, components: tuple[Component, ...]) -> Raw:
+        """Read the declared ranges of ``components`` from the unit."""
+        raw: Raw = {}
+        for component in components:
+            space = component.register_space
+            reader = (
+                self._unit.read_input_registers
+                if space == "input"
+                else self._unit.read_holding_registers
+            )
+            values = raw.setdefault(space, {})
+            for start, end in component.register_ranges or ():
+                data = await reader(start, end - start + 1)
+                for offset, value in enumerate(data):
+                    values[start + offset] = value
+        return raw
+
+    def notify(self) -> None:
+        """Fire the update listeners of the block's components."""
+        self._group.notify()
+
+
+class DigitalBlock(Block):
+    """Masks and coils: the digital inputs and outputs of a model."""
+
+    name: ClassVar[str] = "digital"
+
+    def __init__(
+        self,
+        unit: ModbusUnit,
+        profile: DeviceProfile,
+        state: Component,
+    ) -> None:
+        """Read the masks from ``state`` and expose one channel per bit."""
+        super().__init__(unit, profile, state)
+        self._state = state
+        self.outputs = tuple(
+            DigitalOutput(self, channel, f"output_{channel + 1}")
+            for channel in range(profile.digital_outputs)
+        )
+        self.inputs = tuple(
+            DigitalInput(self, channel, f"input_{channel + 1}")
+            for channel in range(profile.digital_inputs)
+        )
+
+    @property
+    def outputs_mask(self) -> int | None:
+        """The output mask as last read, with the high half joined when present."""
+        low = _field(self._state, "outputs")
+        if low is None:
+            return None
+        high = _field(self._state, "outputs_hi")
+        return low if high is None else low | high << 16
+
+    @property
+    def inputs_mask(self) -> int | None:
+        """The input mask as last read."""
+        return _field(self._state, "inputs")
+
+    def output_bit(self, channel: int) -> bool | None:
+        """Return bit ``channel`` of the output mask."""
+        mask = self.outputs_mask
+        return None if mask is None else bool(mask >> channel & 1)
+
+    def input_bit(self, channel: int) -> bool | None:
+        """Return bit ``channel`` of the input mask."""
+        mask = self.inputs_mask
+        return None if mask is None else bool(mask >> channel & 1)
+
+    async def write_output(self, channel: int, *, on: bool) -> None:
+        """Switch one output with a single coil write."""
+        if not 0 <= channel < self._profile.digital_outputs:
+            raise ChannelOutOfRangeError(channel, self._profile.digital_outputs)
+        await self._unit.write_coil(COIL_OUTPUT_START + channel, on)
+
+    async def set_outputs_mask(self, mask: int) -> None:
+        """Write the whole output mask and verify it by reading the block back."""
+        maximum = (1 << self._profile.digital_outputs) - 1
+        if isinstance(mask, bool) or not isinstance(mask, int):
+            message = f"expected an integer output mask, got {mask!r}"
+            raise ValueError(message)
+        if not 0 <= mask <= maximum:
+            raise ValueOutOfRangeError("outputs mask", mask, 0, maximum)
+        if self._profile.digital_outputs > MAX_SINGLE_WORD_OUTPUTS:
+            await self._unit.write_registers(
+                HOLDING_OUTPUTS,
+                [mask & _WORD_MAX, mask >> 16 & _WORD_MAX],
+            )
+        else:
+            await self._unit.write_register(HOLDING_OUTPUTS, mask)
+        await self._group.async_update()
+        stored = self.outputs_mask
+        if stored != mask:
+            raise ValueNotStoredError("outputs mask", mask, stored)
+
+    async def send_command(
+        self,
+        channel: int,  # noqa: ARG002
+        command: DOControlCommand,  # noqa: ARG002
+        *,
+        delay_seconds: int | None = None,  # noqa: ARG002
+    ) -> None:
+        """Refuse a channel command: this family has no command registers.
+
+        The command enum is family-independent, so the method exists on every
+        digital block and a caller can rely on it. A family whose map has command
+        registers overrides it; a family whose channels are plain coils refuses
+        the call before a frame instead of leaving the caller to probe for the
+        method.
+        """
+        raise UnsupportedOperationError(self._profile.model, "digital output command")
+
+
+class AnalogBlock(Block):
+    """Measurements and their corrections: one channel pair per terminal."""
+
+    name: ClassVar[str] = "analog"
+
+    def __init__(
+        self,
+        unit: ModbusUnit,
+        profile: DeviceProfile,
+        measurements: Component,
+        corrections: Component | None = None,
+        *,
+        settings: SettingsBlock | None = None,
+    ) -> None:
+        """Keep the measurement block, the corrections and the resolution source."""
+        super().__init__(unit, profile, measurements)
+        self._measurements = measurements
+        self._corrections = corrections
+        self._correction_components: tuple[Component, ...] = (
+            () if corrections is None else (corrections,)
+        )
+        self._correction_group = (
+            None if corrections is None else ComponentGroup(unit, (corrections,))
+        )
+        self._settings = settings
+        self.inputs = tuple(
+            AnalogChannel(self, channel, spec) for channel, spec in enumerate(profile.analog_inputs)
+        )
+
+    async def async_update_corrections(self) -> None:
+        """Read the correction coefficients of the block.
+
+        The regular poll leaves them out: they change once in a calibration, and
+        reading them every cycle would cost one frame per poll.
+        """
+        if self._correction_group is None:
+            raise UnsupportedOperationError(self._profile.model, "analog correction")
+        await self._correction_group.async_update()
+
+    async def async_read_raw(self) -> Raw:
+        """Read the block's registers, including the corrections when present."""
+        raw = await super().async_read_raw()
+        if self._correction_components:
+            for space, values in (await self._read_components(self._correction_components)).items():
+                raw.setdefault(space, {}).update(values)
+        return raw
+
+    def channel_value(self, channel: int) -> float | None:
+        """Return one channel in its unit, decoded by the profile specification."""
+        spec = self._profile.analog_inputs[channel]
+        raw = self._measurement_word(channel, spec)
+        if raw is None:
+            return None
+        setting = None if self._settings is None else self._settings.raw(spec.scale_setting)
+        return spec.decode(raw, setting=setting)
+
+    def correction_value(self, channel: int) -> int | None:
+        """Return the correction word of one channel, if the model has one."""
+        spec = self._profile.analog_inputs[channel]
+        component = self._corrections or self._measurements
+        if isinstance(component, _CorrectionReader):
+            return _as_int(component.correction_value(channel))
+        return _field(component, spec.correction_key or spec.key)
+
+    async def write_correction(self, channel: int, value: int) -> None:
+        """Write one correction and verify it when the family can."""
+        if not 0 <= channel < len(self._profile.analog_inputs):
+            raise ChannelOutOfRangeError(channel, len(self._profile.analog_inputs))
+        if self._profile.family.correction is None:
+            raise UnsupportedOperationError(self._profile.model, "analog correction")
+        spec = self._profile.analog_inputs[channel]
+        key = spec.correction_key or spec.key
+        register_word(value, minimum=0, maximum=_WORD_MAX)
+        component = self._corrections or self._measurements
+        if isinstance(component, _ChannelWriter):
+            await component.write_channel(channel, value)
+        else:
+            await component.write(key, value)
+        if not self._profile.family.correction_readback:
+            return
+        await self.async_update_corrections()
+        stored = self.correction_value(channel)
+        if stored != value:
+            message = f"correction {key}"
+            raise ValueNotStoredError(message, value, stored)
+
+    def _measurement_word(self, channel: int, spec: AnalogChannelSpec) -> int | None:
+        """Read one raw measurement, whatever form the component has."""
+        if isinstance(self._measurements, _ChannelReader):
+            return _as_int(self._measurements.channel_value(channel))
+        return _field(self._measurements, spec.key)
+
+
+class PwmBlock(Block):
+    """PWM setpoints: two registers per channel."""
+
+    name: ClassVar[str] = "pwm"
+
+    def __init__(
+        self,
+        unit: ModbusUnit,
+        profile: DeviceProfile,
+        frequencies: Component,
+        duties: Component,
+    ) -> None:
+        """Keep both halves of a channel in one block so a poll reads both."""
+        super().__init__(unit, profile, frequencies, duties)
+        self._frequencies = frequencies
+        self._duties = duties
+        self.outputs = tuple(
+            PwmChannel(self, channel, spec) for channel, spec in enumerate(profile.pwm_channels)
+        )
+
+    def frequency_value(self, channel: int) -> int | None:
+        """Return one channel frequency in hertz."""
+        return self._word(self._frequencies, channel)
+
+    def duty_value(self, channel: int) -> int | None:
+        """Return one channel duty cycle in whole percent."""
+        return self._word(self._duties, channel)
+
+    async def write_frequency(self, channel: int, hertz: int) -> None:
+        """Write one frequency in a single register and verify it."""
+        spec = self._channel(channel)
+        limits = (spec.frequency_min, spec.frequency_max)
+        await self._write_setpoint(self._frequencies, channel, hertz, "pwm frequency", limits)
+
+    async def write_duty(self, channel: int, percent: int) -> None:
+        """Write one duty cycle in a single register and verify it."""
+        spec = self._channel(channel)
+        limits = (spec.duty_min, spec.duty_max)
+        await self._write_setpoint(self._duties, channel, percent, "pwm duty", limits)
+
+    def _channel(self, channel: int) -> PwmChannelSpec:
+        """Return the profile channel, refusing an index outside the model."""
+        channels = self._profile.pwm_channels
+        if not 0 <= channel < len(channels):
+            raise ChannelOutOfRangeError(channel, len(channels))
+        return channels[channel]
+
+    @staticmethod
+    def _word(component: Component, channel: int) -> int | None:
+        """Read one raw setpoint through a component that indexes its channels."""
+        if isinstance(component, _ChannelReader):
+            return _as_int(component.channel_value(channel))
+        return None
+
+    async def _write_setpoint(
+        self,
+        component: Component,
+        channel: int,
+        value: int,
+        label: str,
+        limits: tuple[int, int],
+    ) -> None:
+        """Write one setpoint in a single register, then read the block back."""
+        minimum, maximum = limits
+        register_word(value, minimum=minimum, maximum=maximum)
+        if not isinstance(component, _ChannelWriter):
+            raise UnsupportedOperationError(self._profile.model, label)
+        await component.write_channel(channel, value)
+        await self._group.async_update()
+        stored = self._word(component, channel)
+        if stored != value:
+            raise ValueNotStoredError(label, value, stored)
+
+
+class SettingsBlock(Block):
+    """The service block: address, speed, parity, delay, reset and reporting."""
+
+    name: ClassVar[str] = "settings"
+
+    def __init__(
+        self,
+        unit: ModbusUnit,
+        profile: DeviceProfile,
+        component: Component,
+    ) -> None:
+        """Keep the settings component; the family facts drive the meaning."""
+        super().__init__(unit, profile, component)
+        self._component = component
+
+    def raw(self, field: str | None) -> int | None:
+        """Return one raw register of the block, or ``None`` when it has none."""
+        return _field(self._component, field)
+
+    @property
+    def product_id(self) -> int | None:
+        """The Product ID the device reports, if the family has the register."""
+        return self.raw("product_id")
+
+    @property
+    def address(self) -> int | None:
+        """The configured bus address."""
+        return self.raw("address")
+
+    @property
+    def return_time_ms(self) -> int | None:
+        """The answer delay in milliseconds, converted from the family step."""
+        raw = self.raw("return_time")
+        return None if raw is None else raw * self._profile.family.bus_delay_step_ms
+
+    @property
+    def baudrate(self) -> int | None:
+        """The configured baud rate in bit/s, or ``None`` for an unknown code."""
+        code = self.raw("baudrate_code")
+        reverse = {value: rate for rate, value in self._baudrate_codes.items()}
+        rate = None if code is None else reverse.get(code)
+        return rate if rate in self._profile.family.baudrates else None
+
+    @property
+    def parity(self) -> Parity | None:
+        """The configured parity, or ``None`` for an unknown code."""
+        code = self.raw("parity_code")
+        if code is None:
+            return None
+        name = self._parity_names.get(code)
+        return _PARITY_BY_NAME.get(name) if name is not None else None
+
+    @property
+    def relation(self) -> RelationMode | None:
+        """The decoded relation mode, or ``None`` for an unknown code."""
+        code = self.raw("relation")
+        if code is None:
+            return None
+        return RelationMode(code) if code in RelationMode._value2member_map_ else None
+
+    @property
+    def auto_report_seconds(self) -> int | None:
+        """The single auto-report period, if the family has one field."""
+        return self.raw("auto_report")
+
+    @property
+    def auto_report_ai_seconds(self) -> int | None:
+        """The analog auto-report period, if the family has it."""
+        return self.raw("auto_report_ai")
+
+    @property
+    def auto_report_di_seconds(self) -> int | None:
+        """The discrete auto-report period, if the family has it."""
+        return self.raw("auto_report_di")
+
+    async def set_relation(self, mode: RelationMode) -> None:
+        """Set the relation between inputs and outputs and verify it."""
+        if mode not in RelationMode._value2member_map_:
+            raise ValueOutOfRangeError("relation", int(mode), 0, 5)
+        await self._write("relation", int(mode))
+
+    async def set_auto_report(self, seconds: int) -> None:
+        """Set the single auto-report period and verify it."""
+        self._check_value("auto report", seconds, 0, MAX_AUTO_REPORT_SECONDS)
+        await self._write("auto_report", seconds)
+
+    async def set_auto_report_ai(self, seconds: int) -> None:
+        """Set the analog auto-report period and verify it."""
+        self._check_value("analog auto report", seconds, 0, MAX_AUTO_REPORT_SECONDS)
+        await self._write("auto_report_ai", seconds, operation="analog auto report")
+
+    async def set_auto_report_di(self, seconds: int) -> None:
+        """Set the discrete auto-report period and verify it."""
+        self._check_value("discrete auto report", seconds, 0, MAX_AUTO_REPORT_SECONDS)
+        await self._write("auto_report_di", seconds, operation="discrete auto report")
+
+    async def set_return_time(self, milliseconds: int) -> None:
+        """Set the answer delay, converting milliseconds into family steps."""
+        await self._write("return_time", self._units_for_ms("return time", milliseconds))
+
+    async def set_address(self, address: int) -> int:
+        """Write the bus address and return it.
+
+        A family whose address is set by switches refuses the write before a
+        frame. A family whose address applies immediately is not verified through
+        the same unit: the device already answers on the new address.
+        """
+        family = self._profile.family
+        if not family.address_writable:
+            raise UnsupportedOperationError(self._profile.model, "bus address write")
+        self._check_value("bus address", address, family.min_address, family.max_address)
+        if family.address_applies_immediately:
+            if not hasattr(self._component, "address"):
+                raise UnsupportedOperationError(self._profile.model, "bus address write")
+            await self._component.write("address", address)
+            return address
+        await self._write("address", address, label="bus_address")
+        return address
+
+    async def set_link(
+        self,
+        *,
+        baudrate: int | None = None,
+        parity: Parity | None = None,
+    ) -> None:
+        """Write the baud rate and the parity, then verify both codes."""
+        family = self._profile.family
+        if baudrate is not None and not family.baudrate_writable:
+            raise UnsupportedOperationError(self._profile.model, "baudrate write")
+        if baudrate is None and parity is None:
+            message = "nothing to write: pass baudrate, parity or both"
+            raise ValueError(message)
+        baud_code = None
+        if baudrate is not None:
+            if baudrate not in family.baudrates:
+                raise UnsupportedValueError("baudrate", baudrate, family.baudrates)
+            baud_code = self._baudrate_codes.get(baudrate)
+            if baud_code is None:
+                raise UnsupportedValueError("baudrate", baudrate, family.baudrates)
+        parity_code = self._parity_code(parity)
+        if baud_code is not None:
+            await self._component.write("baudrate_code", baud_code)
+        if parity_code is not None:
+            await self._component.write("parity_code", parity_code)
+        await self.async_update()
+        if baud_code is not None and self.raw("baudrate_code") != baud_code:
+            raise ValueNotStoredError("baudrate code", baud_code, self.raw("baudrate_code"))
+        if parity_code is not None and self.raw("parity_code") != parity_code:
+            raise ValueNotStoredError("parity code", parity_code, self.raw("parity_code"))
+
+    async def factory_reset(self, *, reset_unit: ModbusUnit | None = None) -> None:
+        """Reset the device to factory defaults.
+
+        The reset is not verified: after it the device changes speed, parity,
+        address and delay, so a read-back would fail for reasons that are not an
+        error. A family may document the reset frame as targeting a special unit
+        id instead of the device address; such a family declares
+        ``reset_unit_id`` and the caller passes a unit bound to that address.
+        """
+        family = self._profile.family
+        if family.reset_style is ResetStyle.NONE:
+            raise UnsupportedOperationError(self._profile.model, "factory reset")
+        if family.reset_style is ResetStyle.SPEED_CODE:
+            code = family.reset_code
+            if code is None or not hasattr(self._component, "baudrate_code"):
+                raise UnsupportedOperationError(self._profile.model, "factory reset")
+            await self._component.write("baudrate_code", code)
+            return
+        if family.reset_unit_id is None:
+            if not hasattr(self._component, "factory_reset"):
+                raise UnsupportedOperationError(self._profile.model, "factory reset")
+            await self._component.write("factory_reset", FACTORY_RESET_VALUE)
+            return
+        if reset_unit is None:
+            raise ResetUnitRequiredError(self._profile.model, family.reset_unit_id)
+        await reset_unit.write_register(HOLDING_FACTORY_RESET, FACTORY_RESET_VALUE)
+
+    async def _write(
+        self,
+        field: str,
+        value: int,
+        *,
+        label: str | None = None,
+        operation: str | None = None,
+    ) -> None:
+        """Write one settings field, then read the block back and compare."""
+        if not hasattr(self._component, field):
+            raise UnsupportedOperationError(self._profile.model, operation or field)
+        await self._component.write(field, value)
+        await self.async_update()
+        stored = self.raw(field)
+        if stored != value:
+            raise ValueNotStoredError(label or field, value, stored)
+
+    @property
+    def _baudrate_codes(self) -> dict[int, int]:
+        """The rate-to-code map of the family, or the common table."""
+        codes = self._profile.family.baudrate_codes
+        return dict(codes) if codes is not None else BAUDRATE_CODES
+
+    @property
+    def _parity_names(self) -> dict[int, str]:
+        """Invert the family parity map: code to name."""
+        return {code: name for name, code in self._profile.family.parity_codes.items()}
+
+    def _parity_code(self, parity: Parity | None) -> int | None:
+        """Return the register code for a parity, or ``None`` when not writing one."""
+        if parity is None:
+            return None
+        if not self._profile.family.parity_codes:
+            raise UnsupportedOperationError(self._profile.model, "parity write")
+        if parity not in Parity._value2member_map_:
+            raise ValueOutOfRangeError("parity", int(parity), 0, 2)
+        code = self._profile.family.parity_codes.get(_PARITY_NAME_BY_VALUE[parity])
+        if code is None:
+            raise ValueOutOfRangeError("parity", int(parity), 0, 2)
+        return code
+
+    def _units_for_ms(self, field: str, milliseconds: int) -> int:
+        """Convert a delay in milliseconds to register units of the family."""
+        family = self._profile.family
+        step = family.bus_delay_step_ms
+        limit = family.max_return_time_steps
+        if milliseconds < 0:
+            raise ValueOutOfRangeError(field, milliseconds, 0, limit * step)
+        if milliseconds % step:
+            message = f"{field} must be a multiple of {step} ms"
+            raise ValueError(message)
+        units = milliseconds // step
+        self._check_value(field, units, 0, limit)
+        return units
+
+    @staticmethod
+    def _check_value(field: str, value: int, minimum: int, maximum: int) -> None:
+        if not minimum <= value <= maximum:
+            raise ValueOutOfRangeError(field, value, minimum, maximum)
+
+
+class ServiceBlock(Block):
+    """A documented-but-unlisted block read only for diagnostics."""
+
+    name: ClassVar[str] = "service"
+    polled: ClassVar[bool] = False
+
+    def __init__(self, unit: ModbusUnit, profile: DeviceProfile, component: Component) -> None:
+        """Keep the component; the block is never part of a normal poll."""
+        super().__init__(unit, profile, component)
+        self.component = component
+
+
+@dataclass(frozen=True, slots=True)
+class Blocks:
+    """The blocks a family has; an absent one is ``None``."""
+
+    digital: DigitalBlock | None = None
+    analog: AnalogBlock | None = None
+    pwm: PwmBlock | None = None
+    settings: SettingsBlock | None = None
+    service: ServiceBlock | None = None
+
+    def present(self) -> tuple[Block, ...]:
+        """Return the existing blocks in a stable order."""
+        return tuple(
+            block
+            for block in (self.digital, self.analog, self.pwm, self.settings, self.service)
+            if block is not None
+        )

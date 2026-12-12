@@ -7,7 +7,7 @@ from typing import Final
 
 from eletechsup_modbus_library.const import CorrectionKind, ResetStyle
 from eletechsup_modbus_library.families.base import DeviceFamily
-from eletechsup_modbus_library.families.family_pta9b01.layout import PTA9B01Layout
+from eletechsup_modbus_library.families.family_pta9b01.layout import build
 
 __all__ = ["FAMILY_PTA9B01_CLONE"]
 
@@ -19,7 +19,7 @@ FAMILY_PTA9B01_CLONE_KEY: Final = "pta9b01_clone"
 FAMILY_PTA9B01_CLONE: Final = DeviceFamily(
     key=FAMILY_PTA9B01_CLONE_KEY,
     name="PTA9B01 clone",
-    layout=PTA9B01Layout,
+    build=build,
     min_address=1,
     max_address=247,
     parity_codes=MappingProxyType({}),
@@ -29,7 +29,6 @@ FAMILY_PTA9B01_CLONE: Final = DeviceFamily(
     max_return_time_steps=255,
     address_writable=True,
     address_applies_immediately=True,
-    has_service_block=False,
     has_product_id=False,
     reset_style=ResetStyle.NONE,
     correction=CorrectionKind.OFFSET,

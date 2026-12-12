@@ -5,23 +5,27 @@ from __future__ import annotations
 import pytest
 
 from eletechsup_modbus_library import (
+    ChannelOutOfRangeError,
     EletechsupError,
     ResetUnitRequiredError,
     UnknownFamilyError,
     UnknownModelError,
-    UnknownVariantError,
+    UnsupportedOperationError,
     ValueNotStoredError,
+    ValueOutOfRangeError,
 )
 
 
 @pytest.mark.parametrize(
     "error",
     [
-        UnknownFamilyError("x"),
-        UnknownModelError("10IOA99"),
-        UnknownVariantError("m0", ["a", "b"]),
-        ValueNotStoredError("address", 5, 1),
-        ResetUnitRequiredError("R4D7G04", 0xFF),
+        pytest.param(UnknownFamilyError("x"), id="unknown-family"),
+        pytest.param(UnknownModelError("10IOA99"), id="unknown-model"),
+        pytest.param(ValueNotStoredError("address", 5, 1), id="not-stored"),
+        pytest.param(ResetUnitRequiredError("R4D7G04", 0xFF), id="reset-unit"),
+        pytest.param(ChannelOutOfRangeError(3, 3), id="channel-range"),
+        pytest.param(ValueOutOfRangeError("pwm duty", 101, 0, 100), id="value-range"),
+        pytest.param(UnsupportedOperationError("PWM8A04", "digital output"), id="unsupported"),
     ],
 )
 def test_errors_derive_from_the_base_class(error: Exception) -> None:
@@ -44,11 +48,18 @@ def test_unknown_model_names_the_model() -> None:
     assert "10IOA99" in str(error)
 
 
-def test_variant_error_lists_declared_variants() -> None:
-    """The message tells which variants exist."""
-    error = UnknownVariantError("m0", ["open", "shorted"])
-    assert "open" in str(error)
-    assert "shorted" in str(error)
+def test_channel_range_names_the_channel_and_the_limit() -> None:
+    """A caller that asks for a channel the model lacks sees both numbers."""
+    error = ChannelOutOfRangeError(3, 3)
+    assert (error.channel, error.limit) == (3, 3)
+    assert "0..2" in str(error)
+
+
+def test_unsupported_operation_names_model_and_operation() -> None:
+    """A block the family lacks is refused with the operation spelled out."""
+    error = UnsupportedOperationError("PWM8A04", "digital output")
+    assert (error.model, error.operation) == ("PWM8A04", "digital output")
+    assert "pwm" in str(error).lower() or "PWM8A04" in str(error)
 
 
 def test_not_stored_error_keeps_both_values() -> None:

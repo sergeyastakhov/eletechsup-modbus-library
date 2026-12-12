@@ -2,16 +2,15 @@
 
 from __future__ import annotations
 
-from .components import IOAXXOutputMask, IOAXXSettings, IOAXXState
+from .components import IOAXXSettings, IOAXXState
 from .family import FAMILY_10IOAXX
-from .layout import IOAXXLayout
+from .layout import build
 from .profiles import PROFILES
 
 __all__ = [
     "FAMILY_10IOAXX",
     "PROFILES",
-    "IOAXXLayout",
-    "IOAXXOutputMask",
     "IOAXXSettings",
     "IOAXXState",
+    "build",
 ]

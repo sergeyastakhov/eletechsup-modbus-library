@@ -4,17 +4,17 @@ from __future__ import annotations
 
 from typing import Final
 
-from eletechsup_modbus_library.profiles import AnalogChannel, DeviceProfile
+from eletechsup_modbus_library.profiles import AnalogChannelSpec, DeviceProfile
 
 from .family import FAMILY_N4AIA
 
 __all__ = ["PROFILES"]
 
 
-def _current_channels(count: int) -> tuple[AnalogChannel, ...]:
+def _current_channels(count: int) -> tuple[AnalogChannelSpec, ...]:
     """Return current channels in register order, keyed by channel number."""
     return tuple(
-        AnalogChannel(
+        AnalogChannelSpec(
             key=f"current_{number}",
             terminal=f"I{number}",
             quantity="current",
@@ -27,10 +27,10 @@ def _current_channels(count: int) -> tuple[AnalogChannel, ...]:
     )
 
 
-def _voltage_channels(count: int) -> tuple[AnalogChannel, ...]:
+def _voltage_channels(count: int) -> tuple[AnalogChannelSpec, ...]:
     """Return 0-30 V channels in register order, keyed by channel number."""
     return tuple(
-        AnalogChannel(
+        AnalogChannelSpec(
             key=f"voltage_{number}",
             terminal=f"V{number}+",
             quantity="voltage",

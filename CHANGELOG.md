@@ -1,5 +1,75 @@
 # Changelog
 
+## 0.14.0 - 2026-12-13
+
+The library model is rebuilt around blocks and channels. This release is breaking: the old device
+methods, `Layout`, `SettingsSnapshot` and hardware variants are gone, and the register maps, codes,
+checks and error messages are unchanged.
+
+- A device is now a set of blocks: `digital`, `analog`, `pwm`, `settings` and `service`. A block the
+  family does not have is `None` instead of a stub that raises. `build(unit, profile)` replaces the
+  `Layout` class, and `DeviceFamily.build` holds it.
+- Channels are objects: `device.digital.outputs[i].value` and `.set(True)`,
+  `device.analog.inputs[i].value` and `.correction`, `device.pwm.outputs[i].frequency` and `.duty`.
+  The channel tuples stay plain tuples, so an index outside them raises the standard `IndexError`; the
+  block methods that take a channel number (`write_output`, `write_correction`, `write_frequency`,
+  `send_command`) raise `ChannelOutOfRangeError` before a frame.
+- One `await device.async_update()` reads every block that exists; `async_update(block)` reads one.
+  A block that fails does not stop the others, and the first error is raised after all are tried.
+- The `analog` block owns the measurement and the corrections of a channel. The regular poll reads only
+  the measurements; corrections are read by `async_update_corrections()` and right after a write, so the
+  number of frames per poll stays the same as before.
+- The settings block replaces the snapshot: `device.settings` exposes `address`, `baudrate`, `parity`,
+  `return_time_ms`, `relation`, the auto-report periods and `product_id`, plus `set_address`,
+  `set_link`, `set_return_time`, `set_relation`, `set_auto_report*` and `factory_reset`.
+- `device.async_read_raw()` reads the registers straight from the unit, so a diagnostic dump does not
+  replace cached values and does not notify listeners.
+- Hardware variants are removed: `variants`, `ensure_variant` and `UnknownVariantError` are gone. A
+  documented difference that changes neither the map nor the decode stays a documentation fact; a
+  different range is a profile.
+- `has_service_block` is removed: whether a family has a settings block now follows only from its
+  `build()`, so there is no second source of truth to drift. A family whose map has no settings block
+  simply builds none, and `device.settings` is `None`.
+- `AnalogChannel` and `PwmChannel` in the profile are renamed to `AnalogChannelSpec` and
+  `PwmChannelSpec`; the runtime channel objects take the plain names.
+- The register-value validator is one function, `register_word`, instead of a copy per family.
+- Channel commands are one operation on the digital block: `device.digital.send_command(channel,
+  command, delay_seconds=...)`. `DOControlCommand` is family-independent, so the method exists on every
+  digital block; RYR maps it to its command registers, and a family whose channels are plain coils
+  refuses the call with `UnsupportedOperationError` before a frame.
+
+## 0.13.0 - 2026-12-12
+
+The PWM8A04 three-channel PWM generator is supported: two setpoint blocks, one write per setpoint
+with a read-back, and a family flag that says the setpoints do not survive a power cycle.
+
+- New family `pwm8a04` with a single profile `PWM8A04`: three PWM channels on `P1`–`P3`, each with a
+  frequency and a duty cycle. The board ships in six builds, but they differ in pins, supply and the
+  RS485/TTL232 transceiver, not in the register map, so the library has no variants and supports the
+  RS485 builds only. There is no Product ID.
+- New profile field `pwm_channels` (`PwmChannel`) describes each channel: terminal, frequency limits
+  and duty limits. A PWM channel is neither a relay nor an analog input: it carries two numbers.
+- Frequencies live in `0x0000–0x0002` and duty cycles in `0x0070–0x0072`; they are read as two `FC03`
+  requests by `async_update_pwm()` and exposed through `pwm_frequency()` and `pwm_duty()`.
+- One setpoint is one `FC06` write, verified by reading the block back: `async_set_pwm_frequency()`
+  and `async_set_pwm_duty()` raise `ValueNotStoredError` when the device answers with another value.
+  `FC16` is not used: the device applies the valid values of a group even when it answers exception
+  03 for an invalid one, so a group write can leave half the block changed.
+- Frequency 0–20000 Hz (zero holds the channel low, which is how a channel is switched off) and duty
+  0–100 %; values outside the channel limits are refused before a frame. The device runs about 0.18 %
+  low on every frequency; the library returns what was set and does not compensate.
+- Settings are one window `0x00FB–0x00FF` (reset, delay, address, speed, parity). The address is
+  1–247 and applies immediately; speed and parity apply after a power cycle. Parity is declared from
+  the device, not from the manual: code 1 is even and code 2 is odd. The delay counts 1 ms steps up
+  to 1000 ms, and a larger value is refused because the device would silently clear the register.
+- `DeviceFamily` gains `setpoints_volatile` (`False` by default): the family reports that written
+  setpoints are lost when the power goes away, and that the module starts generating 1000 Hz / 50 %
+  immediately after power-up. A caller has to write the setpoints again after every reconnect.
+- Factory reset is a zero written to `0x00FB` at the module address; it takes effect immediately, so
+  it is not verified by a read. Any other value is refused before a frame.
+- Channels are not synchronous: channel 2 lags channel 1 by about 62 µs and channel 3 by about
+  124 µs, independent of frequency and duty cycle. The library documents this and does not compensate.
+
 ## 0.12.0 - 2026-12-12
 
 The N43VD04 four-channel voltage meter is supported: three ranges, one `FC03` block, a

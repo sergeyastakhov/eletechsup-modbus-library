@@ -4,17 +4,17 @@ from __future__ import annotations
 
 from typing import Final
 
-from eletechsup_modbus_library.profiles import AnalogChannel, DeviceProfile
+from eletechsup_modbus_library.profiles import AnalogChannelSpec, DeviceProfile
 
 from .family import FAMILY_N43VD04
 
 __all__ = ["PROFILES"]
 
 
-def _channels(maximum: float) -> tuple[AnalogChannel, ...]:
+def _channels(maximum: float) -> tuple[AnalogChannelSpec, ...]:
     """Return four voltage channels in register order."""
     return tuple(
-        AnalogChannel(
+        AnalogChannelSpec(
             key=f"voltage_{number}",
             terminal=f"V{number}",
             quantity="voltage",

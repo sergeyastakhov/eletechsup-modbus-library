@@ -30,25 +30,6 @@ class UnknownModelError(EletechsupError):
         self.model = model
 
 
-class UnknownLayoutError(EletechsupError):
-    """A profile declares a layout that is not a ``Layout`` subclass."""
-
-    def __init__(self, layout: object) -> None:
-        """Name the rejected layout."""
-        super().__init__(f"layout {layout!r} is not a Layout subclass")
-        self.layout = layout
-
-
-class UnknownVariantError(EletechsupError):
-    """A hardware variant is missing or not declared by the profile."""
-
-    def __init__(self, variant: str | None, variants: Iterable[str]) -> None:
-        """Name the rejected variant and the declared ones."""
-        declared = ", ".join(sorted(variants)) or "none"
-        super().__init__(f"unknown hardware variant {variant!r} (declared: {declared})")
-        self.variant = variant
-
-
 class UnsupportedOperationError(EletechsupError):
     """The model has no register or block this operation needs."""
 

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pytest
-from support import synthetic_family, synthetic_profile
+from support import build_without_settings, synthetic_family, synthetic_profile
 
 from eletechsup_modbus_library import (
     ChannelOutOfRangeError,
@@ -45,7 +45,7 @@ async def test_set_output_uses_single_coil_write(
     mock_modbus_unit, device: EletechsupDevice, writes: list
 ) -> None:
     """A relay is switched by one coil write, not by a mask read-modify-write."""
-    await device.async_set_digital_output(2, on=True)
+    await device.digital.outputs[2].set(True)
 
     assert [(event.register_type, event.address, event.values) for event in writes] == [
         ("coil", 2, [True])
@@ -60,7 +60,7 @@ async def test_set_output_validates_channel(
 ) -> None:
     """A channel outside the model fails before any frame is sent."""
     with pytest.raises(ChannelOutOfRangeError):
-        await device.async_set_digital_output(channel, on=True)
+        await device.digital.write_output(channel, on=True)
     assert writes == []
 
 
@@ -68,7 +68,7 @@ async def test_set_outputs_writes_whole_mask(
     mock_modbus_unit, device: EletechsupDevice, writes: list
 ) -> None:
     """The mask write is one register write."""
-    await device.async_write_digital_outputs_mask(0b1001)
+    await device.digital.set_outputs_mask(0b1001)
 
     assert [(event.register_type, event.address, event.values) for event in writes] == [
         ("holding", 0x0080, [0b1001])
@@ -82,7 +82,7 @@ async def test_set_outputs_validates_mask(
 ) -> None:
     """The mask must fit the model's outputs."""
     with pytest.raises(ValueOutOfRangeError):
-        await device.async_write_digital_outputs_mask(mask)
+        await device.digital.set_outputs_mask(mask)
     assert writes == []
 
 
@@ -90,11 +90,11 @@ async def test_set_relation_writes_and_verifies(
     mock_modbus_unit, device: EletechsupDevice, writes: list
 ) -> None:
     """Writing the relation mode is followed by a read-back."""
-    await device.async_set_relation(RelationMode.INTERLOCKING)
+    await device.settings.set_relation(RelationMode.INTERLOCKING)
 
     assert [(event.address, event.values) for event in writes] == [(0x00FA, [2])]
     assert mock_modbus_unit.holding[0x00FA] == 2
-    assert device.relation is RelationMode.INTERLOCKING
+    assert device.settings.relation is RelationMode.INTERLOCKING
 
 
 async def test_set_relation_reports_ignored_write(
@@ -107,7 +107,7 @@ async def test_set_relation_reports_ignored_write(
 
     mock_modbus_unit.on_write(keep_old)
     with pytest.raises(ValueNotStoredError) as error:
-        await device.async_set_relation(RelationMode.MOMENTARY)
+        await device.settings.set_relation(RelationMode.MOMENTARY)
     assert error.value.field == "relation"
     assert error.value.requested == 3
 
@@ -115,10 +115,10 @@ async def test_set_relation_reports_ignored_write(
 @pytest.mark.parametrize(
     ("method", "value"),
     [
-        ("async_set_auto_report", -1),
-        ("async_set_auto_report", 256),
-        ("async_set_return_time", -1),
-        ("async_set_return_time", 256),
+        pytest.param("set_auto_report", -1, id="auto-report-negative"),
+        pytest.param("set_auto_report", 256, id="auto-report-above"),
+        pytest.param("set_return_time", -1, id="return-time-negative"),
+        pytest.param("set_return_time", 256, id="return-time-above"),
     ],
 )
 async def test_value_ranges_are_checked_before_the_bus(
@@ -126,18 +126,18 @@ async def test_value_ranges_are_checked_before_the_bus(
 ) -> None:
     """Out-of-range values never reach the transport."""
     with pytest.raises(ValueOutOfRangeError):
-        await getattr(device, method)(value)
+        await getattr(device.settings, method)(value)
     assert writes == []
 
 
 async def test_set_auto_report_and_return_time(device: EletechsupDevice, writes: list) -> None:
     """Both settings are written and read back."""
-    await device.async_set_auto_report(30)
-    await device.async_set_return_time(12)
+    await device.settings.set_auto_report(30)
+    await device.settings.set_return_time(12)
 
     assert [(event.address, event.values) for event in writes] == [(0x00F8, [30]), (0x00FC, [12])]
-    assert device.settings_snapshot.auto_report_seconds == 30
-    assert device.settings_snapshot.return_time_ms == 12
+    assert device.settings.auto_report_seconds == 30
+    assert device.settings.return_time_ms == 12
 
 
 async def test_a_writable_address_reports_a_write_the_device_ignored(
@@ -154,7 +154,7 @@ async def test_a_writable_address_reports_a_write_the_device_ignored(
     )
     mock_modbus_unit.on_write(keep_old)
     with pytest.raises(ValueNotStoredError) as error:
-        await device.async_write_bus_address(5)
+        await device.settings.set_address(5)
     assert error.value.field == "bus_address"
     assert (error.value.requested, error.value.stored) == (5, 1)
 
@@ -162,7 +162,7 @@ async def test_a_writable_address_reports_a_write_the_device_ignored(
 async def test_link_settings_need_at_least_one_value(device: EletechsupDevice) -> None:
     """Calling the method with nothing to write is a programming error."""
     with pytest.raises(ValueError, match="nothing to write"):
-        await device.async_write_link_settings()
+        await device.settings.set_link()
 
 
 async def test_link_settings_reject_unknown_baudrate(
@@ -170,7 +170,7 @@ async def test_link_settings_reject_unknown_baudrate(
 ) -> None:
     """A baud rate the protocol does not have is rejected."""
     with pytest.raises(UnsupportedValueError):
-        await device.async_write_link_settings(baudrate=12345)
+        await device.settings.set_link(baudrate=12345)
     assert writes == []
 
 
@@ -179,7 +179,7 @@ async def test_link_settings_reject_a_rate_the_family_lacks(mock_modbus_unit, wr
     device = EletechsupDevice(mock_modbus_unit, NARROW)
 
     with pytest.raises(UnsupportedValueError) as error:
-        await device.async_write_link_settings(baudrate=38400)
+        await device.settings.set_link(baudrate=38400)
 
     assert error.value.supported == NARROW.family.baudrates
     assert writes == []
@@ -189,12 +189,11 @@ async def test_link_settings_are_written_and_verified(
     mock_modbus_unit, device: EletechsupDevice, writes: list
 ) -> None:
     """Baud rate and parity are written, then the block is read back."""
-    await device.async_write_link_settings(baudrate=19200, parity=Parity.EVEN)
+    await device.settings.set_link(baudrate=19200, parity=Parity.EVEN)
 
     assert [(event.address, event.values) for event in writes] == [(0x00FE, [4]), (0x00FF, [2])]
-    snapshot = device.settings_snapshot
-    assert snapshot.baudrate == 19200
-    assert snapshot.parity is Parity.EVEN
+    assert device.settings.baudrate == 19200
+    assert device.settings.parity is Parity.EVEN
     assert mock_modbus_unit.read_events[-1].address == 0x00F7
 
 
@@ -208,7 +207,7 @@ async def test_link_settings_report_ignored_write(
 
     mock_modbus_unit.on_write(keep_old)
     with pytest.raises(ValueNotStoredError) as error:
-        await device.async_write_link_settings(baudrate=19200)
+        await device.settings.set_link(baudrate=19200)
     assert error.value.field == "baudrate code"
     assert (error.value.requested, error.value.stored) == (4, 3)
 
@@ -217,7 +216,7 @@ async def test_factory_reset_is_written_once(
     mock_modbus_unit, device: EletechsupDevice, writes: list
 ) -> None:
     """The reset writes one register and does not read the settings back."""
-    await device.async_factory_reset()
+    await device.settings.factory_reset()
 
     assert [(event.address, event.values) for event in writes] == [(0x00FB, [0])]
     assert mock_modbus_unit.read_events == []
@@ -225,10 +224,11 @@ async def test_factory_reset_is_written_once(
 
 async def test_field_validators_reject_bad_values(device: EletechsupDevice) -> None:
     """The declarative validators are a second line of defence."""
+    component = device.settings._component
     with pytest.raises(ValueError, match="outside"):
-        await device.settings.write("relation", 9)
+        await component.write("relation", 9)
     with pytest.raises(ValueError, match="integer"):
-        await device.settings.write("relation", True)
+        await component.write("relation", True)
 
 
 async def test_link_settings_report_ignored_parity(
@@ -241,7 +241,7 @@ async def test_link_settings_report_ignored_parity(
 
     mock_modbus_unit.on_write(keep_old)
     with pytest.raises(ValueNotStoredError) as error:
-        await device.async_write_link_settings(parity=Parity.EVEN)
+        await device.settings.set_link(parity=Parity.EVEN)
     assert error.value.field == "parity code"
     assert (error.value.requested, error.value.stored) == (2, 0)
 
@@ -252,10 +252,10 @@ async def test_parity_codes_come_from_the_family(mock_modbus_unit, writes: list)
         mock_modbus_unit,
         synthetic_profile(family=synthetic_family(parity_codes={"N": 2, "O": 1, "E": 0})),
     )
-    await device.async_write_link_settings(parity=Parity.EVEN)
+    await device.settings.set_link(parity=Parity.EVEN)
 
     assert [(event.address, event.values) for event in writes] == [(0x00FF, [0])]
-    assert device.parity is Parity.EVEN
+    assert device.settings.parity is Parity.EVEN
 
 
 async def test_return_time_is_converted_with_the_family_step(
@@ -265,10 +265,10 @@ async def test_return_time_is_converted_with_the_family_step(
     device = EletechsupDevice(
         mock_modbus_unit, synthetic_profile(family=synthetic_family(bus_delay_step_ms=40))
     )
-    await device.async_set_return_time(200)
+    await device.settings.set_return_time(200)
 
     assert [(event.address, event.values) for event in writes] == [(0x00FC, [5])]
-    assert device.settings_snapshot.return_time_ms == 200
+    assert device.settings.return_time_ms == 200
 
 
 async def test_return_time_must_be_a_multiple_of_the_step(mock_modbus_unit, writes: list) -> None:
@@ -277,7 +277,7 @@ async def test_return_time_must_be_a_multiple_of_the_step(mock_modbus_unit, writ
         mock_modbus_unit, synthetic_profile(family=synthetic_family(bus_delay_step_ms=40))
     )
     with pytest.raises(ValueError, match="multiple of 40"):
-        await device.async_set_return_time(210)
+        await device.settings.set_return_time(210)
     assert writes == []
 
 
@@ -286,12 +286,12 @@ async def test_return_time_is_limited_by_the_family(mock_modbus_unit, writes: li
     narrow = synthetic_family(bus_delay_step_ms=40, max_return_time_steps=25)
     device = EletechsupDevice(mock_modbus_unit, synthetic_profile(family=narrow))
 
-    await device.async_set_return_time(1000)
+    await device.settings.set_return_time(1000)
     assert [(event.address, event.values) for event in writes] == [(0x00FC, [25])]
 
     writes.clear()
     with pytest.raises(ValueOutOfRangeError) as error:
-        await device.async_set_return_time(1040)
+        await device.settings.set_return_time(1040)
     assert (error.value.minimum, error.value.maximum) == (0, 25)
     assert writes == []
 
@@ -301,26 +301,30 @@ async def test_family_without_service_block_skips_the_settings(
 ) -> None:
     """A family without the settings block never touches 0x00F7-0x00FF."""
     device = EletechsupDevice(
-        mock_modbus_unit, synthetic_profile(family=synthetic_family(has_service_block=False))
+        mock_modbus_unit, synthetic_profile(family=synthetic_family(build=build_without_settings))
     )
 
     assert device.settings is None
-    await device.async_update_settings()
-    assert mock_modbus_unit.read_events == []
-
-    with pytest.raises(UnsupportedOperationError):
-        await device.async_set_relation(RelationMode.MOMENTARY)
-    with pytest.raises(UnsupportedOperationError):
-        await device.async_write_link_settings(parity=Parity.EVEN)
-    with pytest.raises(UnsupportedOperationError):
-        await device.async_factory_reset()
+    await device.async_update()
+    assert [event.address for event in mock_modbus_unit.read_events] == [0x0080, 0x0090]
     assert writes == []
+
+
+async def test_settings_write_needs_the_block(mock_modbus_unit) -> None:
+    """A family without settings has no block to write through."""
+    device = EletechsupDevice(
+        mock_modbus_unit, synthetic_profile(family=synthetic_family(build=build_without_settings))
+    )
+
+    assert device.settings is None
+    with pytest.raises(AttributeError):
+        await device.settings.set_relation(RelationMode.MOMENTARY)
 
 
 async def test_factory_reset_field_accepts_only_zero(device: EletechsupDevice) -> None:
     """The reset register has no other meaning, so no other value is writable."""
     with pytest.raises(ValueError, match="outside"):
-        await device.settings.write("factory_reset", 1)
+        await device.settings._component.write("factory_reset", 1)
 
 
 async def test_output_write_has_no_channel_limit(mock_modbus_unit, writes: list) -> None:
@@ -328,11 +332,52 @@ async def test_output_write_has_no_channel_limit(mock_modbus_unit, writes: list)
     device = EletechsupDevice(
         mock_modbus_unit, synthetic_profile(digital_outputs=32, digital_inputs=32)
     )
-    await device.async_set_digital_output(31, on=True)
+    await device.digital.outputs[31].set(True)
 
     assert [(event.register_type, event.address, event.values) for event in writes] == [
         ("coil", 31, [True])
     ]
 
     with pytest.raises(ChannelOutOfRangeError):
-        await device.async_set_digital_output(32, on=True)
+        await device.digital.write_output(32, on=True)
+    assert device.digital.outputs[-1] is device.digital.outputs[31]
+
+
+async def test_unsupported_operation_error_is_kept_for_writes(device: EletechsupDevice) -> None:
+    """A switch-driven family refuses the address write with the library error."""
+    narrow = EletechsupDevice(
+        device.modbus_unit,
+        synthetic_profile(family=synthetic_family(address_writable=False)),
+    )
+
+    with pytest.raises(UnsupportedOperationError):
+        await narrow.settings.set_address(5)
+
+
+async def test_mask_write_rejects_a_non_integer(
+    mock_modbus_unit, device: EletechsupDevice, writes: list
+) -> None:
+    """A boolean is not an output mask, even though Python counts it as an int."""
+    with pytest.raises(ValueError, match="integer output mask"):
+        await device.digital.set_outputs_mask(True)
+    assert writes == []
+
+
+async def test_an_analog_channel_is_checked_before_a_correction(
+    mock_modbus_unit, writes: list
+) -> None:
+    """A correction for a channel the model lacks fails before any frame."""
+    device = EletechsupDevice(mock_modbus_unit, require_profile("N43VD04 10 V"))
+
+    with pytest.raises(ChannelOutOfRangeError):
+        await device.analog.write_correction(4, 1000)
+    assert writes == []
+
+
+async def test_a_pwm_channel_is_checked_before_a_setpoint(mock_modbus_unit, writes: list) -> None:
+    """A setpoint for a channel the model lacks fails before any frame."""
+    device = EletechsupDevice(mock_modbus_unit, require_profile("PWM8A04"))
+
+    with pytest.raises(ChannelOutOfRangeError):
+        await device.pwm.write_frequency(3, 1000)
+    assert writes == []

@@ -101,12 +101,4 @@ class IOAXXSettings(Component):
     parity_code = raw_register(HOLDING_PARITY, writable=_parity_code)
 
 
-class IOAXXOutputMask(Component):
-    """The output mask written as a whole word instead of one coil."""
-
-    register_ranges = ((HOLDING_OUTPUTS, HOLDING_OUTPUTS),)
-
-    mask = raw_register(HOLDING_OUTPUTS, writable=_output_mask)
-
-
-__all__ = ["IOAXXOutputMask", "IOAXXSettings", "IOAXXState"]
+__all__ = ["IOAXXSettings", "IOAXXState"]

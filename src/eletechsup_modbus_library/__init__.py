@@ -1,9 +1,25 @@
-"""Modbus RTU protocol library for Eletechsup modules."""
+"""The library: blocks, channels, profiles and families of Eletechsup modules."""
 
 from __future__ import annotations
 
 from typing import Final
 
+from .blocks import (
+    AnalogBlock,
+    Block,
+    Blocks,
+    DigitalBlock,
+    PwmBlock,
+    ServiceBlock,
+    SettingsBlock,
+)
+from .channels import (
+    AnalogChannel,
+    Channel,
+    DigitalInput,
+    DigitalOutput,
+    PwmChannel,
+)
 from .commands import DOControlCommand
 from .const import (
     BAUDRATE_CODES,
@@ -34,15 +50,13 @@ from .const import (
     RelationMode,
     ResetStyle,
 )
-from .device import EletechsupDevice, SettingsSnapshot
+from .device import EletechsupDevice
 from .errors import (
     ChannelOutOfRangeError,
     EletechsupError,
     ResetUnitRequiredError,
     UnknownFamilyError,
-    UnknownLayoutError,
     UnknownModelError,
-    UnknownVariantError,
     UnsupportedOperationError,
     UnsupportedValueError,
     ValueNotStoredError,
@@ -57,13 +71,12 @@ from .families import (
     FAMILY_PTA9B01,
     FAMILY_PTA9B01_CLONE,
     FAMILY_PTDNC04,
+    FAMILY_PWM8A04,
     FAMILY_R4D7G04,
     FAMILY_RYR,
     DeviceFamily,
 )
-from .families.family_10ioaxx import IOAXXLayout
-from .layouts import Layout
-from .profiles import AnalogChannel, DeviceProfile, ensure_variant
+from .profiles import AnalogChannelSpec, DeviceProfile, PwmChannelSpec
 from .registry import (
     PROFILES,
     build_registry,
@@ -75,8 +88,9 @@ from .registry import (
     profiles_for_family,
     require_profile,
 )
+from .values import register_word
 
-__version__: Final = "0.12.0"
+__version__: Final = "0.14.0"
 
 __all__ = [
     "BAUDRATES",
@@ -91,6 +105,7 @@ __all__ = [
     "FAMILY_PTA9B01",
     "FAMILY_PTA9B01_CLONE",
     "FAMILY_PTDNC04",
+    "FAMILY_PWM8A04",
     "FAMILY_R4D7G04",
     "FAMILY_RYR",
     "HOLDING_ADDRESS",
@@ -113,38 +128,45 @@ __all__ = [
     "MAX_RETURN_TIME_STEPS",
     "MAX_UNIT_ID",
     "PROFILES",
+    "AnalogBlock",
     "AnalogChannel",
+    "AnalogChannelSpec",
+    "Block",
+    "Blocks",
+    "Channel",
     "ChannelOutOfRangeError",
     "CorrectionKind",
     "DOControlCommand",
     "DeviceFamily",
     "DeviceProfile",
+    "DigitalBlock",
+    "DigitalInput",
+    "DigitalOutput",
     "EletechsupDevice",
     "EletechsupError",
-    "IOAXXLayout",
-    "Layout",
     "Parity",
+    "PwmBlock",
+    "PwmChannel",
+    "PwmChannelSpec",
     "RelationMode",
     "ResetStyle",
     "ResetUnitRequiredError",
-    "SettingsSnapshot",
+    "ServiceBlock",
+    "SettingsBlock",
     "UnknownFamilyError",
-    "UnknownLayoutError",
     "UnknownModelError",
-    "UnknownSensorTypeError",
-    "UnknownVariantError",
     "UnsupportedOperationError",
     "UnsupportedValueError",
     "ValueNotStoredError",
     "ValueOutOfRangeError",
     "__version__",
     "build_registry",
-    "ensure_variant",
     "families",
     "family_for",
     "profile_for_model",
     "profile_for_model_in_family",
     "profile_for_product_id",
     "profiles_for_family",
+    "register_word",
     "require_profile",
 ]

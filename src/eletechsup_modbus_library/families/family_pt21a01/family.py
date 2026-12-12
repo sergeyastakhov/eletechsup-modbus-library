@@ -8,7 +8,7 @@ from typing import Final
 from eletechsup_modbus_library.const import MAX_UNIT_ID, CorrectionKind, ResetStyle
 from eletechsup_modbus_library.families.base import DeviceFamily
 
-from .layout import PT21A01Layout
+from .layout import build
 
 __all__ = ["FAMILY_PT21A01"]
 
@@ -20,7 +20,7 @@ FAMILY_PT21A01_KEY: Final = "pt21a01"
 FAMILY_PT21A01: Final = DeviceFamily(
     key=FAMILY_PT21A01_KEY,
     name="PT21A01 / PT22B01",
-    layout=PT21A01Layout,
+    build=build,
     min_address=1,
     max_address=254,
     parity_codes=MappingProxyType({"N": 0, "E": 1, "O": 2}),

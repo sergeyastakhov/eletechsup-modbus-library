@@ -7,7 +7,7 @@ from typing import Final
 from eletechsup_modbus_library.const import FAMILY_10IOAXX_KEY, MAX_RETURN_TIME_STEPS
 from eletechsup_modbus_library.families.base import DeviceFamily
 
-from .layout import IOAXXLayout
+from .layout import build
 
 __all__ = ["FAMILY_10IOAXX"]
 
@@ -18,7 +18,7 @@ __all__ = ["FAMILY_10IOAXX"]
 FAMILY_10IOAXX: Final = DeviceFamily(
     key=FAMILY_10IOAXX_KEY,
     name="10IOAXX",
-    layout=IOAXXLayout,
+    build=build,
     # 0 is the Modbus broadcast: the live module answers to it, but the family
     # declares 1..63 for callers, which must not bind a unit to 0.
     min_address=1,

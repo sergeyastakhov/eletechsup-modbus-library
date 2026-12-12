@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Final
 
-from eletechsup_modbus_library.profiles import AnalogChannel, DeviceProfile
+from eletechsup_modbus_library.profiles import AnalogChannelSpec, DeviceProfile
 
 from .family import FAMILY_PTDNC04
 
@@ -20,13 +20,13 @@ RANGES: Final[dict[str, tuple[float, float]]] = {
 _TEMPERATURE_SCALES: Final = ((0, 0.1), (1, 0.01))
 
 
-def _channels(minimum: float, maximum: float) -> tuple[AnalogChannel, ...]:
+def _channels(minimum: float, maximum: float) -> tuple[AnalogChannelSpec, ...]:
     """Return the eight channels of one range version."""
     return tuple(
         channel
         for index in range(4)
         for channel in (
-            AnalogChannel(
+            AnalogChannelSpec(
                 key=f"t{index}",
                 terminal=f"P{index + 1}",
                 quantity="temperature",
@@ -38,7 +38,7 @@ def _channels(minimum: float, maximum: float) -> tuple[AnalogChannel, ...]:
                 scale_setting="resolution",
                 scale_values=_TEMPERATURE_SCALES,
             ),
-            AnalogChannel(
+            AnalogChannelSpec(
                 key=f"r{index}",
                 terminal=f"P{index + 1}",
                 quantity="resistance",
@@ -56,7 +56,6 @@ PROFILES: Final[tuple[DeviceProfile, ...]] = (
         name="PTDNC04 4-channel PT100/PT1000 reader, range A",
         digital_inputs=0,
         digital_outputs=0,
-        variants=("PT100", "PT1000"),
         analog_inputs=_channels(*RANGES["A"]),
     ),
     DeviceProfile(
@@ -65,7 +64,6 @@ PROFILES: Final[tuple[DeviceProfile, ...]] = (
         name="PTDNC04 4-channel PT100/PT1000 reader, range B",
         digital_inputs=0,
         digital_outputs=0,
-        variants=("PT100", "PT1000"),
         analog_inputs=_channels(*RANGES["B"]),
     ),
 )

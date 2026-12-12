@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Final
 
-from eletechsup_modbus_library.profiles import AnalogChannel, DeviceProfile
+from eletechsup_modbus_library.profiles import AnalogChannelSpec, DeviceProfile
 
 from .family import FAMILY_R4D7G04
 
@@ -18,7 +18,7 @@ PROFILES: Final[tuple[DeviceProfile, ...]] = (
         digital_inputs=2,
         digital_outputs=4,
         analog_inputs=(
-            AnalogChannel(
+            AnalogChannelSpec(
                 key="i1",
                 terminal="I1",
                 quantity="current",
@@ -26,7 +26,7 @@ PROFILES: Final[tuple[DeviceProfile, ...]] = (
                 scale=0.01,
                 maximum=20,
             ),
-            AnalogChannel(
+            AnalogChannelSpec(
                 key="v1",
                 terminal="V1",
                 quantity="voltage",
@@ -34,7 +34,7 @@ PROFILES: Final[tuple[DeviceProfile, ...]] = (
                 scale=0.01,
                 maximum=10,
             ),
-            AnalogChannel(
+            AnalogChannelSpec(
                 key="v2",
                 terminal="V2",
                 quantity="voltage",

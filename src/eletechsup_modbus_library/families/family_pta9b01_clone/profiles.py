@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Final
 
-from eletechsup_modbus_library.profiles import AnalogChannel, DeviceProfile
+from eletechsup_modbus_library.profiles import AnalogChannelSpec, DeviceProfile
 
 from .family import FAMILY_PTA9B01_CLONE
 
@@ -18,7 +18,7 @@ PROFILES: Final[tuple[DeviceProfile, ...]] = (
         digital_inputs=0,
         digital_outputs=0,
         analog_inputs=(
-            AnalogChannel(
+            AnalogChannelSpec(
                 key="t",
                 correction_key="t_correction",
                 terminal="P",
@@ -27,7 +27,7 @@ PROFILES: Final[tuple[DeviceProfile, ...]] = (
                 scale=0.1,
                 signed=True,
             ),
-            AnalogChannel(
+            AnalogChannelSpec(
                 key="r",
                 correction_key="r_correction",
                 terminal="P",

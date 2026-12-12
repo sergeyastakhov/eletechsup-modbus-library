@@ -5,12 +5,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from .const import SIGN_BIT, WORD_MODULUS
-from .errors import UnknownVariantError
 from .families.base import DeviceFamily
+
+#: A duty cycle is a whole percentage, so no channel may exceed this limit.
+MAX_DUTY_PERCENT = 100
 
 
 @dataclass(frozen=True, slots=True)
-class AnalogChannel:
+class AnalogChannelSpec:
     """One measured channel: what it measures and how to decode a raw word.
 
     The channel is identified by its terminal, not by the quantity: two voltage
@@ -45,16 +47,34 @@ class AnalogChannel:
 
 
 @dataclass(frozen=True, slots=True)
+class PwmChannelSpec:
+    """One PWM output: its terminal and the limits of both setpoints.
+
+    A PWM channel carries two numbers instead of one bit: a frequency and a duty
+    cycle. ``frequency_min`` and ``frequency_max`` are the documented limits in
+    hertz, ``duty_min`` and ``duty_max`` in whole percent. A zero frequency
+    means the channel is held low, which is how the device is switched off.
+    """
+
+    key: str
+    terminal: str
+    frequency_min: int = 0
+    frequency_max: int = 20_000
+    duty_min: int = 0
+    duty_max: int = 100
+
+
+@dataclass(frozen=True, slots=True)
 class DeviceProfile:
     """Everything the library knows about one model.
 
     The profile describes one version of the model: its name, product IDs, channel
-    counts, analog channels and hardware variants. A documented measurement range
-    is a profile of its own, so the range lives on the channels rather than in a
-    table keyed by variant. Facts shared by the whole family — the register map,
-    the link parameters, the correction kind and the service block — live in
-    ``family``, so a model does not repeat them. The supported models live in
-    ``registry.py``.
+    counts and the specifications of its analog and PWM channels. A documented
+    measurement range is a profile of its own, so the range lives on the channels
+    rather than in a table keyed by a variant. Facts shared by the whole family —
+    the register map, the link parameters, the correction kind and the service
+    block — live in ``family``, so a model does not repeat them. The supported
+    models live in ``registry.py``.
     """
 
     family: DeviceFamily
@@ -63,8 +83,8 @@ class DeviceProfile:
     digital_inputs: int
     digital_outputs: int
     product_ids: tuple[int, ...] = ()
-    variants: tuple[str, ...] = ()
-    analog_inputs: tuple[AnalogChannel, ...] = ()
+    analog_inputs: tuple[AnalogChannelSpec, ...] = ()
+    pwm_channels: tuple[PwmChannelSpec, ...] = ()
 
     def __post_init__(self) -> None:
         """Reject a profile the library cannot serve."""
@@ -85,8 +105,8 @@ class DeviceProfile:
         if 0 in self.product_ids:
             message = f"{self.model}: product ID 0 means the register did not answer"
             raise ValueError(message)
-        _validate_labels(self.variants, "variant", self.model)
         _validate_analog_channels(self.analog_inputs, self.model)
+        _validate_pwm_channels(self.pwm_channels, self.model)
 
 
 def _require_family(family: object, model: str) -> None:
@@ -100,17 +120,7 @@ def _require_family(family: object, model: str) -> None:
         raise ValueError(message)
 
 
-def _validate_labels(labels: tuple[str, ...], kind: str, model: str) -> None:
-    """Reject an empty, duplicated or blank hardware label."""
-    if any(not label for label in labels):
-        message = f"{model}: a {kind} label must not be empty"
-        raise ValueError(message)
-    if len(set(labels)) != len(labels):
-        message = f"{model}: duplicate {kind} label"
-        raise ValueError(message)
-
-
-def _validate_analog_channels(channels: tuple[AnalogChannel, ...], model: str) -> None:
+def _validate_analog_channels(channels: tuple[AnalogChannelSpec, ...], model: str) -> None:
     """Reject a profile whose analog channels cannot be told apart."""
     keys: set[str] = set()
     terminals: set[tuple[str, str]] = set()
@@ -144,15 +154,37 @@ def _validate_analog_channels(channels: tuple[AnalogChannel, ...], model: str) -
         terminals.add(terminal)
 
 
-def ensure_variant(profile: DeviceProfile, variant: str | None) -> str | None:
-    """Return the variant to use, rejecting a missing or unknown one."""
-    if not profile.variants:
-        if variant is not None:
-            raise UnknownVariantError(variant, profile.variants)
-        return None
-    if variant is None or variant not in profile.variants:
-        raise UnknownVariantError(variant, profile.variants)
-    return variant
+def _validate_pwm_channels(channels: tuple[PwmChannelSpec, ...], model: str) -> None:
+    """Reject a profile whose PWM channels cannot be told apart or used."""
+    keys: set[str] = set()
+    terminals: set[str] = set()
+    for channel in channels:
+        if not channel.key:
+            message = f"{model}: PWM channel key is required"
+            raise ValueError(message)
+        if not channel.terminal:
+            message = f"{model}: PWM channel terminal is required"
+            raise ValueError(message)
+        if channel.key in keys:
+            message = f"{model}: duplicate PWM channel key {channel.key!r}"
+            raise ValueError(message)
+        if channel.terminal in terminals:
+            message = f"{model}: duplicate PWM channel terminal {channel.terminal!r}"
+            raise ValueError(message)
+        if channel.frequency_min < 0 or channel.frequency_min >= channel.frequency_max:
+            message = (
+                f"{model}: {channel.key} frequency limits "
+                f"{channel.frequency_min}..{channel.frequency_max} have no width"
+            )
+            raise ValueError(message)
+        if not 0 <= channel.duty_min < channel.duty_max <= MAX_DUTY_PERCENT:
+            message = (
+                f"{model}: {channel.key} duty limits "
+                f"{channel.duty_min}..{channel.duty_max} are outside 0..100 or have no width"
+            )
+            raise ValueError(message)
+        keys.add(channel.key)
+        terminals.add(channel.terminal)
 
 
-__all__ = ["AnalogChannel", "DeviceProfile", "ensure_variant"]
+__all__ = ["AnalogChannelSpec", "DeviceProfile", "PwmChannelSpec"]

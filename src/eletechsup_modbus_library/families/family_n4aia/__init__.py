@@ -14,7 +14,7 @@ from .components import (
     N4AIASettings,
 )
 from .family import FAMILY_N4AIA
-from .layout import N4AIALayout
+from .layout import build
 from .profiles import PROFILES
 
 __all__ = [
@@ -28,6 +28,6 @@ __all__ = [
     "N4AIACorrections08",
     "N4AIACorrections16",
     "N4AIACorrections24",
-    "N4AIALayout",
     "N4AIASettings",
+    "build",
 ]

@@ -5,18 +5,16 @@ from __future__ import annotations
 from types import MappingProxyType
 
 import pytest
-from support import synthetic_family, synthetic_profile
+from support import build_without_settings, synthetic_family, synthetic_profile
 
 from eletechsup_modbus_library import (
     BAUDRATES,
     FAMILY_R4D7G04,
     PROFILES,
+    Blocks,
     CorrectionKind,
-    IOAXXLayout,
     UnknownFamilyError,
-    UnknownLayoutError,
     UnknownModelError,
-    UnknownVariantError,
     build_registry,
     families,
     family_for,
@@ -26,30 +24,15 @@ from eletechsup_modbus_library import (
     profiles_for_family,
     require_profile,
 )
-from eletechsup_modbus_library.families.family_r4d7g04 import R4D7G04Layout
-from eletechsup_modbus_library.families.family_ryr import RYRLayout
-from eletechsup_modbus_library.layouts import Layout
-from eletechsup_modbus_library.profiles import AnalogChannel, ensure_variant
+from eletechsup_modbus_library.families.family_10ioaxx import build as build_10ioaxx
+from eletechsup_modbus_library.families.family_r4d7g04 import build as build_r4d7g04
+from eletechsup_modbus_library.families.family_ryr import build as build_ryr
+from eletechsup_modbus_library.profiles import AnalogChannelSpec, PwmChannelSpec
 
 
-class _PendingLayout(Layout):
-    """A layout whose family is documented but has no component yet."""
-
-    def state_component(self):
-        """Nothing to read yet."""
-        return
-
-    def settings_component(self):
-        """No settings block yet."""
-        return
-
-    async def write_digital_output(self, channel: int, *, on: bool) -> None:
-        """Not implemented until the family arrives."""
-        raise NotImplementedError
-
-    async def write_digital_outputs_mask(self, mask: int) -> None:
-        """Not implemented until the family arrives."""
-        raise NotImplementedError
+def _pending_build(unit: object, profile: object) -> Blocks:
+    """A family whose map is documented but has no block written yet."""
+    return Blocks()
 
 
 MODELS = [
@@ -76,6 +59,7 @@ MODELS = [
     "PTA9B01 clone",
     "PTDNC04 A",
     "PTDNC04 B",
+    "PWM8A04",
     "R4D7G04",
     "RYR404A",
     "RYR408B",
@@ -96,6 +80,7 @@ def test_builtin_registry_holds_all_families() -> None:
         "pta9b01",
         "pta9b01_clone",
         "ptdnc04",
+        "pwm8a04",
         "r4d7g04",
         "ryr",
     )
@@ -109,14 +94,14 @@ def test_profile_counts_match_model_name(model: str, channels: int) -> None:
     assert profile.product_ids == (1000 + channels,)
 
 
-def test_profiles_use_their_family_layout() -> None:
-    """Every profile is read through the mask layout of its own family."""
+def test_profiles_use_their_family_build() -> None:
+    """Every profile is read through the block builder of its own family."""
     ten = [profile for profile in PROFILES.values() if profile.family.key == "10ioaxx"]
     r4d7 = [profile for profile in PROFILES.values() if profile.family.key == "r4d7g04"]
     ryr = [profile for profile in PROFILES.values() if profile.family.key == "ryr"]
-    assert {profile.family.layout for profile in ten} == {IOAXXLayout}
-    assert {profile.family.layout for profile in r4d7} == {R4D7G04Layout}
-    assert {profile.family.layout for profile in ryr} == {RYRLayout}
+    assert {profile.family.build for profile in ten} == {build_10ioaxx}
+    assert {profile.family.build for profile in r4d7} == {build_r4d7g04}
+    assert {profile.family.build for profile in ryr} == {build_ryr}
     assert {profile.family.key for profile in ten} == {"10ioaxx"}
     assert {profile.family.key for profile in r4d7} == {"r4d7g04"}
     assert {profile.family.key for profile in ryr} == {"ryr"}
@@ -129,7 +114,6 @@ def test_family_lookup_works_before_a_model() -> None:
     assert family is PROFILES["10IOA04"].family
     assert family.baudrates == tuple(sorted(BAUDRATES.values()))
     assert (family.min_address, family.max_address) == (1, 63)
-    assert family.has_service_block is True
 
 
 def test_family_for_unknown_key_raises() -> None:
@@ -174,7 +158,7 @@ def test_product_id_collision_between_families() -> None:
                 product_ids=(2508,),
             ),
             synthetic_profile(
-                family=synthetic_family(key="n4aia", layout=_PendingLayout),
+                family=synthetic_family(key="n4aia", build=_pending_build),
                 model="N4AIA08",
                 product_ids=(2508,),
             ),
@@ -232,8 +216,14 @@ def test_a_profile_without_a_family_is_rejected() -> None:
 
 def test_a_profile_cannot_declare_family_properties() -> None:
     """A family fact has one home; a profile cannot carry its own copy."""
-    with pytest.raises(TypeError, match="layout"):
-        synthetic_profile(layout=IOAXXLayout)
+    with pytest.raises(TypeError, match="build"):
+        synthetic_profile(build=build_10ioaxx)
+
+
+def test_a_family_has_no_service_block_flag() -> None:
+    """The block set comes from build(), so a second flag for it is rejected."""
+    with pytest.raises(TypeError):
+        synthetic_family(has_service_block=True)
 
 
 @pytest.mark.parametrize(
@@ -253,8 +243,9 @@ def test_invalid_profiles_are_rejected(kwargs: dict[str, object]) -> None:
 @pytest.mark.parametrize(
     "kwargs",
     [
-        pytest.param({"layout": str}, id="layout-not-a-class"),
-        pytest.param({"layout": "mask_registers"}, id="layout-as-a-string"),
+        pytest.param({"build": 42}, id="build-not-callable-number"),
+        pytest.param({"build": "mask_registers"}, id="build-as-a-string"),
+        pytest.param({"build": None}, id="build-missing"),
         pytest.param({"bus_delay_step_ms": 0}, id="zero-delay-step"),
         pytest.param({"max_return_time_steps": 0}, id="zero-delay-limit"),
         pytest.param({"max_return_time_steps": 65536}, id="delay-limit-above-the-word"),
@@ -271,30 +262,17 @@ def test_invalid_profiles_are_rejected(kwargs: dict[str, object]) -> None:
 def test_invalid_families_are_rejected(kwargs: dict[str, object]) -> None:
     """A family the library cannot serve is rejected at construction."""
     match = (
-        r"is not a Layout subclass|must define|must be positive"
+        r"build must be a callable|must define|must be positive"
         r"|return-time limit|baud rate|address range|reset unit"
     )
-    with pytest.raises((ValueError, UnknownLayoutError), match=match):
+    with pytest.raises(ValueError, match=match):
         synthetic_family(**kwargs)
 
 
-def test_variant_is_required_and_validated() -> None:
-    """A family with variants needs an explicit, known one."""
-    profile = synthetic_profile(
-        family=synthetic_family(key="25io"), model="25IOA08", variants=("m0_open", "m0_shorted")
-    )
-    assert ensure_variant(profile, "m0_open") == "m0_open"
-    with pytest.raises(UnknownVariantError):
-        ensure_variant(profile, None)
-    with pytest.raises(UnknownVariantError):
-        ensure_variant(profile, "m0_unknown")
-
-
-def test_variant_for_family_without_variants_is_rejected() -> None:
-    """Passing a variant to a family without variants is an error, not a silent ignore."""
-    with pytest.raises(UnknownVariantError):
-        ensure_variant(require_profile("10IOA08"), "m0_open")
-    assert ensure_variant(require_profile("10IOA08"), None) is None
+def test_profiles_declare_no_hardware_variants() -> None:
+    """The library has no variant mechanism: a documented difference is a profile."""
+    assert not hasattr(require_profile("PTDNC04 A"), "variants")
+    assert not hasattr(require_profile("10IOA08"), "variants")
 
 
 def test_temperature_profiles_cover_each_range() -> None:
@@ -318,7 +296,7 @@ def test_temperature_profiles_cover_each_range() -> None:
 
 def test_temperature_limits_live_on_the_channel() -> None:
     """The nominal range is a channel fact, not a table keyed by a variant."""
-    pt21: AnalogChannel = require_profile("PT21A01 B").analog_inputs[0]
+    pt21: AnalogChannelSpec = require_profile("PT21A01 B").analog_inputs[0]
     assert (pt21.minimum, pt21.maximum) == (-40.0, 500.0)
     assert require_profile("PT21A01 A").analog_inputs[0].maximum == 220.0
     assert require_profile("PTA9B01 A").analog_inputs[0].minimum == -20.0
@@ -363,24 +341,22 @@ def test_the_old_range_and_sensor_type_api_is_gone() -> None:
     assert not hasattr(profile, "sensor_types")
 
 
-def test_sensor_type_is_an_ordinary_variant() -> None:
-    """PTDNC04 selects PT100 or PT1000 through the one variant mechanism."""
+def test_sensor_type_is_not_a_variant() -> None:
+    """PTDNC04 keeps one profile per range: the sensor type does not change the map."""
     profile = require_profile("PTDNC04 A")
-    assert profile.variants == ("PT100", "PT1000")
-    assert ensure_variant(profile, "PT1000") == "PT1000"
-    with pytest.raises(UnknownVariantError):
-        ensure_variant(profile, None)
-    with pytest.raises(UnknownVariantError):
-        ensure_variant(profile, "PT500")
-
-    assert require_profile("PT21A01 A").variants == ()
+    assert not hasattr(profile, "variants")
+    assert [channel.quantity for channel in profile.analog_inputs] == [
+        "temperature",
+        "resistance",
+    ] * 4
+    assert not hasattr(require_profile("PT21A01 A"), "variants")
 
 
 @pytest.mark.parametrize(
     "channel",
     [
         pytest.param(
-            AnalogChannel(
+            AnalogChannelSpec(
                 key="t",
                 terminal="CH0",
                 quantity="temperature",
@@ -391,7 +367,7 @@ def test_sensor_type_is_an_ordinary_variant() -> None:
             id="reversed",
         ),
         pytest.param(
-            AnalogChannel(
+            AnalogChannelSpec(
                 key="t",
                 terminal="CH0",
                 quantity="temperature",
@@ -403,23 +379,10 @@ def test_sensor_type_is_an_ordinary_variant() -> None:
         ),
     ],
 )
-def test_channel_limits_without_width_are_rejected(channel: AnalogChannel) -> None:
+def test_channel_limits_without_width_are_rejected(channel: AnalogChannelSpec) -> None:
     """A channel whose limits cannot be satisfied is rejected at construction."""
     with pytest.raises(ValueError, match="have no width"):
         synthetic_profile(analog_inputs=(channel,))
-
-
-@pytest.mark.parametrize(
-    ("kwargs", "match"),
-    [
-        pytest.param({"variants": ("A", "A")}, "duplicate variant", id="duplicate-variant"),
-        pytest.param({"variants": ("",)}, "must not be empty", id="empty-variant"),
-    ],
-)
-def test_invalid_variant_metadata_is_rejected(kwargs: dict[str, object], match: str) -> None:
-    """Profile metadata that cannot be served is rejected at construction."""
-    with pytest.raises(ValueError, match=match):
-        synthetic_profile(**kwargs)
 
 
 @pytest.mark.parametrize("article", ["10IOA0112VR", "10IOA0124V", "10IOA0412V-C"])
@@ -435,8 +398,8 @@ def test_unknown_product_id_is_none() -> None:
 
 def test_analog_channel_decodes_signed_and_scaled_values() -> None:
     """A channel knows its unit, scale and sign."""
-    temperature = AnalogChannel(quantity="temperature", unit="°C", scale=0.1, signed=True)
-    current = AnalogChannel(quantity="current", unit="mA", scale=1.0, signed=True)
+    temperature = AnalogChannelSpec(quantity="temperature", unit="°C", scale=0.1, signed=True)
+    current = AnalogChannelSpec(quantity="current", unit="mA", scale=1.0, signed=True)
     assert temperature.decode(219) == pytest.approx(21.9)
     assert temperature.decode(0xFF90) == pytest.approx(-11.2)
     assert current.decode(0xFF90) == -112
@@ -457,30 +420,31 @@ def test_foreign_profile_does_not_change_builtin_reading() -> None:
         [
             *PROFILES.values(),
             synthetic_profile(
-                family=synthetic_family(
-                    key="foreign", layout=_PendingLayout, has_service_block=False
-                ),
+                family=synthetic_family(key="foreign", build=_pending_build),
                 model="N4AIA99",
                 product_ids=(9999,),
             ),
         ]
     )
     assert profile_for_model("10IOA08", registry) is require_profile("10IOA08")
-    assert profile_for_model("N4AIA99", registry).family.has_service_block is False
+    assert profile_for_model("N4AIA99", registry).family.key == "foreign"
 
 
-def test_mask_layout_builds_the_mask_components(mock_modbus_unit) -> None:
-    """The layout, not the device, decides which components exist."""
-    layout = IOAXXLayout(mock_modbus_unit, require_profile("10IOA04"))
-    assert layout.state_component().__class__.__name__ == "IOAXXState"
-    assert layout.settings_component().__class__.__name__ == "IOAXXSettings"
+def test_build_creates_the_blocks_of_the_family(mock_modbus_unit) -> None:
+    """The family build, not the device, decides which blocks exist."""
+    blocks = build_10ioaxx(mock_modbus_unit, require_profile("10IOA04"))
+    assert blocks.digital is not None
+    assert blocks.digital.outputs[0].__class__.__name__ == "DigitalOutput"
+    assert blocks.settings is not None
+    assert blocks.settings.address is None
 
 
-def test_mask_layout_skips_the_settings_block(mock_modbus_unit) -> None:
-    """A family without the service block gets no settings component."""
-    profile = synthetic_profile(family=synthetic_family(has_service_block=False), model="X1")
-    layout = IOAXXLayout(mock_modbus_unit, profile)
-    assert layout.settings_component() is None
+def test_build_decides_which_blocks_exist(mock_modbus_unit) -> None:
+    """The build function alone decides the blocks; there is no second flag."""
+    profile = synthetic_profile(model="X1")
+
+    assert build_10ioaxx(mock_modbus_unit, profile).settings is not None
+    assert build_without_settings(mock_modbus_unit, profile).settings is None
 
 
 def test_a_family_supports_every_standard_rate_by_default() -> None:
@@ -519,16 +483,16 @@ def test_profile_without_product_id_is_allowed_when_the_family_has_none() -> Non
     ("channel", "match"),
     [
         (
-            AnalogChannel(quantity="voltage", unit="V", scale=0.01, terminal="V1"),
+            AnalogChannelSpec(quantity="voltage", unit="V", scale=0.01, terminal="V1"),
             "key is required",
         ),
         (
-            AnalogChannel(quantity="voltage", unit="V", scale=0.01, key="v1"),
+            AnalogChannelSpec(quantity="voltage", unit="V", scale=0.01, key="v1"),
             "terminal is required",
         ),
     ],
 )
-def test_analog_channel_needs_a_key_and_a_terminal(channel: AnalogChannel, match: str) -> None:
+def test_analog_channel_needs_a_key_and_a_terminal(channel: AnalogChannelSpec, match: str) -> None:
     """A channel without an identity would be unreachable or ambiguous."""
     with pytest.raises(ValueError, match=match):
         synthetic_profile(analog_inputs=(channel,))
@@ -536,18 +500,75 @@ def test_analog_channel_needs_a_key_and_a_terminal(channel: AnalogChannel, match
 
 def test_duplicate_analog_keys_are_rejected() -> None:
     """Two channels with one key would read the same register."""
-    first = AnalogChannel(quantity="voltage", unit="V", scale=0.01, key="v1", terminal="V1")
-    second = AnalogChannel(quantity="voltage", unit="V", scale=0.01, key="v1", terminal="V2")
+    first = AnalogChannelSpec(quantity="voltage", unit="V", scale=0.01, key="v1", terminal="V1")
+    second = AnalogChannelSpec(quantity="voltage", unit="V", scale=0.01, key="v1", terminal="V2")
     with pytest.raises(ValueError, match="duplicate analog channel key"):
         synthetic_profile(analog_inputs=(first, second))
 
 
 def test_duplicate_analog_terminals_are_rejected() -> None:
     """Two channels cannot claim the same terminal."""
-    first = AnalogChannel(quantity="voltage", unit="V", scale=0.01, key="v1", terminal="V1")
-    second = AnalogChannel(quantity="voltage", unit="V", scale=0.01, key="v2", terminal="V1")
+    first = AnalogChannelSpec(quantity="voltage", unit="V", scale=0.01, key="v1", terminal="V1")
+    second = AnalogChannelSpec(quantity="voltage", unit="V", scale=0.01, key="v2", terminal="V1")
     with pytest.raises(ValueError, match="duplicate analog channel terminal"):
         synthetic_profile(analog_inputs=(first, second))
+
+
+def test_pwm_channel_needs_a_key_and_a_terminal() -> None:
+    """A PWM channel without an identity would be unreachable or ambiguous."""
+    with pytest.raises(ValueError, match="PWM channel key is required"):
+        synthetic_profile(pwm_channels=(PwmChannelSpec(key="", terminal="P1"),))
+    with pytest.raises(ValueError, match="PWM channel terminal is required"):
+        synthetic_profile(pwm_channels=(PwmChannelSpec(key="pwm_1", terminal=""),))
+
+
+def test_duplicate_pwm_keys_and_terminals_are_rejected() -> None:
+    """Two PWM channels cannot share a key or a terminal."""
+    with pytest.raises(ValueError, match="duplicate PWM channel key"):
+        synthetic_profile(
+            pwm_channels=(
+                PwmChannelSpec(key="pwm_1", terminal="P1"),
+                PwmChannelSpec(key="pwm_1", terminal="P2"),
+            )
+        )
+    with pytest.raises(ValueError, match="duplicate PWM channel terminal"):
+        synthetic_profile(
+            pwm_channels=(
+                PwmChannelSpec(key="pwm_1", terminal="P1"),
+                PwmChannelSpec(key="pwm_2", terminal="P1"),
+            )
+        )
+
+
+@pytest.mark.parametrize(
+    ("channel", "match"),
+    [
+        pytest.param(
+            PwmChannelSpec(key="pwm_1", terminal="P1", frequency_min=100, frequency_max=100),
+            "frequency limits",
+            id="frequency-empty",
+        ),
+        pytest.param(
+            PwmChannelSpec(key="pwm_1", terminal="P1", frequency_min=-1),
+            "frequency limits",
+            id="frequency-negative",
+        ),
+        pytest.param(
+            PwmChannelSpec(key="pwm_1", terminal="P1", duty_max=101),
+            "duty limits",
+            id="duty-above",
+        ),
+        pytest.param(
+            PwmChannelSpec(key="pwm_1", terminal="P1", duty_min=50, duty_max=50),
+            "duty limits",
+            id="duty-empty",
+        ),
+    ],
+)
+def test_pwm_limits_must_have_width(channel: PwmChannelSpec, match: str) -> None:
+    """A channel whose limits are empty cannot accept any setpoint."""
+    with pytest.raises(ValueError, match=match):
+        synthetic_profile(pwm_channels=(channel,))
 
 
 def test_profile_with_an_id_is_rejected_for_a_family_without_the_register() -> None:

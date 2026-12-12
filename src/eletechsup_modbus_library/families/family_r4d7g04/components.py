@@ -131,18 +131,9 @@ class R4D7G04Settings(Component):
     parity_code = raw_register(HOLDING_PARITY, writable=_parity_code)
 
 
-class R4D7G04OutputMask(Component):
-    """The output mask written as a whole word instead of one coil."""
-
-    register_ranges = ((HOLDING_OUTPUTS, HOLDING_OUTPUTS),)
-
-    mask = raw_register(HOLDING_OUTPUTS, writable=_output_mask)
-
-
 __all__ = [
     "R4D7G04AnalogInputs",
     "R4D7G04Corrections",
-    "R4D7G04OutputMask",
     "R4D7G04Settings",
     "R4D7G04State",
 ]

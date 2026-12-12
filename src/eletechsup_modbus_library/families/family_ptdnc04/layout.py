@@ -1,45 +1,39 @@
-"""Register layout of the PTDNC04 family: four channels and a settings block."""
+"""Register map of the PTDNC04 family: four channels, corrections and settings."""
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from eletechsup_modbus_library.errors import UnsupportedOperationError
-from eletechsup_modbus_library.layouts import Layout
+from eletechsup_modbus_library.blocks import AnalogBlock, Blocks, SettingsBlock
 
-from .components import PTDNC04Corrections, PTDNC04Measurements, PTDNC04Settings
+from .components import (
+    PTDNC04Corrections,
+    PTDNC04Measurements,
+    PTDNC04Settings,
+)
 
 if TYPE_CHECKING:
-    from modbus_connection.model import Component
+    from modbus_connection import ModbusUnit
 
-__all__ = ["PTDNC04Layout"]
+    from eletechsup_modbus_library.profiles import DeviceProfile
+
+__all__ = ["build"]
 
 
-class PTDNC04Layout(Layout):
-    """Four PT100/PT1000 channels with a shared settings block."""
+def build(unit: ModbusUnit, profile: DeviceProfile) -> Blocks:
+    """Assemble the analog and settings blocks of a PTDNC04.
 
-    def state_component(self) -> Component | None:
-        """The family has no digital state."""
-        return None
-
-    def settings_component(self) -> Component | None:
-        """The settings block, unless the family says it has none."""
-        if not self._profile.family.has_service_block:
-            return None
-        return PTDNC04Settings(self._unit)
-
-    def analog_component(self) -> Component | None:
-        """Four temperatures and four resistances, two requests."""
-        return PTDNC04Measurements(self._unit)
-
-    def corrections_component(self) -> Component | None:
-        """The eight write-only corrections, two blocks."""
-        return PTDNC04Corrections(self._unit)
-
-    async def write_digital_output(self, channel: int, *, on: bool) -> None:  # noqa: ARG002
-        """The family has no digital outputs."""
-        raise UnsupportedOperationError(self._profile.model, "digital output")
-
-    async def write_digital_outputs_mask(self, mask: int) -> None:  # noqa: ARG002
-        """The family has no output mask."""
-        raise UnsupportedOperationError(self._profile.model, "digital outputs mask")
+    The analog block also gets the settings block: the temperature resolution is
+    a device setting, and the channel decode reads it from there.
+    """
+    settings = SettingsBlock(unit, profile, PTDNC04Settings(unit))
+    return Blocks(
+        analog=AnalogBlock(
+            unit,
+            profile,
+            PTDNC04Measurements(unit),
+            PTDNC04Corrections(unit),
+            settings=settings,
+        ),
+        settings=settings,
+    )

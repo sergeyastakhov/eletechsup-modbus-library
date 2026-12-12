@@ -126,7 +126,7 @@ N4AIA08 отдаёт 0 до примерно 5 мА и 2142 выше этого 
 #### Scenario: Product ID
 
 - **WHEN** регистр `0x00F7` содержит 2508
-- **THEN** `settings_snapshot.product_id` равно 2508, а поиск профиля внутри `n4aia` находит `N4AIA08`
+- **THEN** `device.settings.product_id` равно 2508, а поиск профиля внутри `n4aia` находит `N4AIA08`
 
 ### Requirement: Автоотчёт только задаётся вызывающим кодом
 

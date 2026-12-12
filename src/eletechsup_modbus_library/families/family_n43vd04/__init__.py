@@ -10,7 +10,7 @@ from .components import (
     N43VD04Settings,
 )
 from .family import FAMILY_N43VD04
-from .layout import N43VD04Layout
+from .layout import build
 from .profiles import PROFILES
 
 __all__ = [
@@ -19,7 +19,7 @@ __all__ = [
     "N43VD04Channel",
     "N43VD04Correction",
     "N43VD04Corrections",
-    "N43VD04Layout",
     "N43VD04Measurements",
     "N43VD04Settings",
+    "build",
 ]

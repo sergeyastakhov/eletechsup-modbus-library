@@ -13,6 +13,7 @@ __all__ = [
     "FAMILY_PTA9B01",
     "FAMILY_PTA9B01_CLONE",
     "FAMILY_PTDNC04",
+    "FAMILY_PWM8A04",
     "FAMILY_R4D7G04",
     "FAMILY_RYR",
     "DeviceFamily",
@@ -53,6 +54,10 @@ def __getattr__(name: str) -> object:  # noqa: C901, PLR0911
         from .family_ptdnc04 import FAMILY_PTDNC04  # noqa: PLC0415
 
         return FAMILY_PTDNC04
+    if name == "FAMILY_PWM8A04":
+        from .family_pwm8a04 import FAMILY_PWM8A04  # noqa: PLC0415
+
+        return FAMILY_PWM8A04
     if name == "FAMILY_PTA9B01":
         from .family_pta9b01 import FAMILY_PTA9B01  # noqa: PLC0415
 

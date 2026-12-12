@@ -12,7 +12,7 @@ from .constants import (
     RYR_MAX_RETURN_TIME_STEPS,
     RYR_RETURN_TIME_STEP_MS,
 )
-from .layout import RYRLayout
+from .layout import build
 
 __all__ = ["FAMILY_RYR"]
 
@@ -21,7 +21,7 @@ __all__ = ["FAMILY_RYR"]
 FAMILY_RYR: Final = DeviceFamily(
     key=RYR_FAMILY_KEY,
     name="RYR",
-    layout=RYRLayout,
+    build=build,
     # 0 is the Modbus broadcast: the family declares 1..63 for callers, which
     # must not bind a unit to 0.
     min_address=1,
@@ -34,7 +34,6 @@ FAMILY_RYR: Final = DeviceFamily(
     max_return_time_steps=RYR_MAX_RETURN_TIME_STEPS,
     address_writable=False,
     baudrate_writable=False,
-    has_service_block=True,
     has_product_id=False,
     reset_style=ResetStyle.FRAME,
     reset_unit_id=None,

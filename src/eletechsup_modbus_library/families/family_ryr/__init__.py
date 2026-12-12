@@ -4,14 +4,14 @@ from __future__ import annotations
 
 from .components import RYRSettings, RYRState16, RYRState32
 from .family import FAMILY_RYR
-from .layout import RYRLayout
+from .layout import build
 from .profiles import PROFILES
 
 __all__ = [
     "FAMILY_RYR",
     "PROFILES",
-    "RYRLayout",
     "RYRSettings",
     "RYRState16",
     "RYRState32",
+    "build",
 ]

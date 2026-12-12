@@ -18,9 +18,6 @@ HOLDING_TIMEOUT = 0x00F3
 HOLDING_RESERVED_F4 = 0x00F4
 HOLDING_RESOLUTION = 0x00F5
 HOLDING_RESERVED_F6 = 0x00F6
-HOLDING_RESERVED_F7 = 0x00F7
-HOLDING_RESERVED_F8 = 0x00F8
-HOLDING_RESERVED_F9 = 0x00F9
 HOLDING_AUTO_REPORT = 0x00FA
 HOLDING_FACTORY_RESET = 0x00FB
 HOLDING_RETURN_TIME = 0x00FC
@@ -147,6 +144,12 @@ class PTDNC04Corrections(Component):
         await target.write("value", value)
 
 
+class PTDNC04ReservedWord(Component):
+    """One of the four reserved words 0x00F6-0x00F9."""
+
+    value = raw_register(HOLDING_RESERVED_F6)
+
+
 class PTDNC04Settings(Component):
     """The settings block 0x00F3-0x00FF, read as one request."""
 
@@ -155,10 +158,7 @@ class PTDNC04Settings(Component):
     timeout = raw_register(HOLDING_TIMEOUT, writable=_timeout)
     reserved_f4 = raw_register(HOLDING_RESERVED_F4)
     resolution = raw_register(HOLDING_RESOLUTION, writable=_resolution)
-    reserved_f6 = raw_register(HOLDING_RESERVED_F6)
-    reserved_f7 = raw_register(HOLDING_RESERVED_F7)
-    reserved_f8 = raw_register(HOLDING_RESERVED_F8)
-    reserved_f9 = raw_register(HOLDING_RESERVED_F9)
+    reserved = repeating_group(4, PTDNC04ReservedWord, stride=1)
     auto_report = raw_register(HOLDING_AUTO_REPORT, writable=_auto_report)
     factory_reset = raw_register(HOLDING_FACTORY_RESET, writable=_reset)
     return_time = raw_register(HOLDING_RETURN_TIME, writable=_return_time)
@@ -170,6 +170,7 @@ class PTDNC04Settings(Component):
 __all__ = [
     "PTDNC04Corrections",
     "PTDNC04Measurements",
+    "PTDNC04ReservedWord",
     "PTDNC04ResistanceChannel",
     "PTDNC04ResistanceCorrection",
     "PTDNC04Settings",

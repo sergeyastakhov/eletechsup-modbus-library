@@ -1,4 +1,4 @@
-"""Reading the state masks and the settings block."""
+"""Reading the digital masks and the settings block."""
 
 from __future__ import annotations
 
@@ -35,40 +35,65 @@ async def test_state_reads_two_registers(mock_modbus_unit, device: EletechsupDev
     mock_modbus_unit.holding[0x0080] = 0b1011
     mock_modbus_unit.holding[0x0090] = 0b0010
 
-    await device.async_update_state()
+    await device.async_update(device.digital)
 
-    assert device.digital_outputs_mask == 0b1011
-    assert device.digital_inputs_mask == 0b0010
+    assert device.digital.outputs_mask == 0b1011
+    assert device.digital.inputs_mask == 0b0010
     assert [(event.address, event.count) for event in mock_modbus_unit.read_events] == [
         (0x0080, 1),
         (0x0090, 1),
     ]
 
 
-@pytest.mark.parametrize(("channel", "expected"), [(0, True), (1, True), (2, False), (3, True)])
+@pytest.mark.parametrize(
+    ("channel", "expected"),
+    [
+        pytest.param(0, True, id="channel-0"),
+        pytest.param(1, True, id="channel-1"),
+        pytest.param(2, False, id="channel-2"),
+        pytest.param(3, True, id="channel-3"),
+    ],
+)
 async def test_output_bit_order(
     mock_modbus_unit, device: EletechsupDevice, channel: int, expected: bool
 ) -> None:
     """Bit 0 is channel 0."""
     mock_modbus_unit.holding[0x0080] = 0b1011
-    await device.async_update_state()
-    assert device.digital_output(channel) is expected
+    await device.async_update(device.digital)
+    assert device.digital.outputs[channel].value is expected
 
 
 async def test_input_bit_order(mock_modbus_unit, device: EletechsupDevice) -> None:
     """Inputs use the same bit order as outputs."""
     mock_modbus_unit.holding[0x0090] = 0b0100
-    await device.async_update_state()
-    assert device.digital_input(2) is True
-    assert device.digital_input(1) is False
+    await device.async_update(device.digital)
+    assert device.digital.inputs[2].value is True
+    assert device.digital.inputs[1].value is False
 
 
-def test_channel_out_of_range(device: EletechsupDevice) -> None:
-    """A channel that does not exist on the model is a typed error."""
-    with pytest.raises(ChannelOutOfRangeError):
-        device.digital_output(4)
-    with pytest.raises(ChannelOutOfRangeError):
-        device.digital_input(-1)
+@pytest.mark.parametrize(
+    "channel",
+    [
+        pytest.param(4, id="beyond-the-last"),
+        pytest.param(-1, id="negative"),
+    ],
+)
+async def test_channel_out_of_range(
+    mock_modbus_unit, device: EletechsupDevice, channel: int
+) -> None:
+    """A channel that does not exist on the model is a typed error before any frame."""
+    writes = []
+    mock_modbus_unit.on_write(writes.append)
+
+    assert (len(device.digital.outputs), len(device.digital.inputs)) == (
+        PROFILE.digital_outputs,
+        PROFILE.digital_inputs,
+    )
+    with pytest.raises(ChannelOutOfRangeError) as error:
+        await device.digital.write_output(channel, on=True)
+
+    assert (error.value.channel, error.value.limit) == (channel, PROFILE.digital_outputs)
+    assert writes == []
 
 
 async def test_settings_read_in_one_request(mock_modbus_unit, device: EletechsupDevice) -> None:
@@ -86,28 +111,28 @@ async def test_settings_read_in_one_request(mock_modbus_unit, device: Eletechsup
         }
     )
 
-    await device.async_update_settings()
+    await device.async_update(device.settings)
 
     assert [(event.address, event.count) for event in mock_modbus_unit.read_events] == [(0x00F7, 9)]
-    snapshot = device.settings_snapshot
-    assert snapshot.product_id == 1004
-    assert snapshot.auto_report_seconds == 0
-    assert snapshot.relation is RelationMode.MOMENTARY
-    assert snapshot.return_time_ms == 20
-    assert snapshot.address == 7
-    assert snapshot.baudrate == 19200
-    assert snapshot.parity is Parity.EVEN
+    settings = device.settings
+    assert settings.product_id == 1004
+    assert settings.auto_report_seconds == 0
+    assert settings.relation is RelationMode.MOMENTARY
+    assert settings.return_time_ms == 20
+    assert settings.address == 7
+    assert settings.baudrate == 19200
+    assert settings.parity is Parity.EVEN
 
 
 async def test_unknown_codes_are_not_errors(mock_modbus_unit, device: EletechsupDevice) -> None:
     """An unknown relation, baud or parity code decodes to ``None``, not an exception."""
     mock_modbus_unit.holding.update({0x00FA: 9, 0x00FE: 9, 0x00FF: 9})
 
-    await device.async_update_settings()
+    await device.async_update(device.settings)
 
-    assert device.relation is None
-    assert device.baudrate is None
-    assert device.parity is None
+    assert device.settings.relation is None
+    assert device.settings.baudrate is None
+    assert device.settings.parity is None
 
 
 async def test_a_rate_the_family_lacks_reads_as_unknown(mock_modbus_unit) -> None:
@@ -115,9 +140,9 @@ async def test_a_rate_the_family_lacks_reads_as_unknown(mock_modbus_unit) -> Non
     mock_modbus_unit.holding[0x00FE] = 5  # 38400, which NARROW does not support
     device = EletechsupDevice(mock_modbus_unit, NARROW)
 
-    await device.async_update_settings()
+    await device.async_update(device.settings)
 
-    assert device.baudrate is None
+    assert device.settings.baudrate is None
 
 
 async def test_state_is_independent_of_relation(mock_modbus_unit, device: EletechsupDevice) -> None:
@@ -125,11 +150,11 @@ async def test_state_is_independent_of_relation(mock_modbus_unit, device: Eletec
     mock_modbus_unit.holding[0x0080] = 0b0011
     mock_modbus_unit.holding[0x00FA] = int(RelationMode.INTERLOCKING)
 
-    await device.async_update_state()
-    await device.async_update_settings()
+    await device.async_update(device.digital)
+    await device.async_update(device.settings)
 
-    assert device.digital_outputs_mask == 0b0011
-    assert device.relation is RelationMode.INTERLOCKING
+    assert device.digital.outputs_mask == 0b0011
+    assert device.settings.relation is RelationMode.INTERLOCKING
 
 
 async def test_raw_dump_covers_state_and_settings(
@@ -148,21 +173,21 @@ async def test_raw_dump_covers_state_and_settings(
 
 def test_readings_are_none_before_first_poll(device: EletechsupDevice) -> None:
     """Nothing is invented before the first read."""
-    assert device.digital_outputs_mask is None
-    assert device.digital_inputs_mask is None
-    assert device.digital_output(0) is None
-    assert device.digital_input(0) is None
-    snapshot = device.settings_snapshot
-    assert snapshot.product_id is None
-    assert snapshot.relation is None
-    assert snapshot.baudrate is None
-    assert snapshot.parity is None
+    assert device.digital.outputs_mask is None
+    assert device.digital.inputs_mask is None
+    assert device.digital.outputs[0].value is None
+    assert device.digital.inputs[0].value is None
+    settings = device.settings
+    assert settings.product_id is None
+    assert settings.relation is None
+    assert settings.baudrate is None
+    assert settings.parity is None
 
 
-async def test_raw_dump_accepts_explicit_names(mock_modbus_unit, device: EletechsupDevice) -> None:
-    """The raw dump can be limited to one sub-system."""
+async def test_raw_dump_accepts_explicit_blocks(mock_modbus_unit, device: EletechsupDevice) -> None:
+    """The raw dump can be limited to one block."""
     mock_modbus_unit.holding[0x0080] = 5
-    raw = await device.async_read_raw(["state"])
+    raw = await device.async_read_raw(device.digital)
     assert raw["holding"] == {0x0080: 5, 0x0090: 0}
 
 
@@ -170,4 +195,4 @@ async def test_transport_errors_are_not_wrapped(mock_modbus_unit, device: Eletec
     """A transport failure reaches the caller as the transport error."""
     mock_modbus_unit.fail_read(0x0080, ModbusTimeoutError("timeout"))
     with pytest.raises(ModbusTimeoutError):
-        await device.async_update_state()
+        await device.async_update(device.digital)

@@ -8,7 +8,7 @@ from typing import Final
 from eletechsup_modbus_library.const import CorrectionKind, ResetStyle
 from eletechsup_modbus_library.families.base import DeviceFamily
 
-from .layout import R4D7G04Layout
+from .layout import build
 
 __all__ = ["FAMILY_R4D7G04"]
 
@@ -24,7 +24,7 @@ FAMILY_R4D7G04_KEY: Final = "r4d7g04"
 FAMILY_R4D7G04: Final = DeviceFamily(
     key=FAMILY_R4D7G04_KEY,
     name="R4D7G04",
-    layout=R4D7G04Layout,
+    build=build,
     min_address=1,
     max_address=248,
     parity_codes=MappingProxyType({"N": 0, "E": 1, "O": 2}),

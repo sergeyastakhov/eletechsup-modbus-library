@@ -4,17 +4,17 @@ from __future__ import annotations
 
 from typing import Final
 
-from eletechsup_modbus_library.profiles import AnalogChannel, DeviceProfile
+from eletechsup_modbus_library.profiles import AnalogChannelSpec, DeviceProfile
 
 from .family import FAMILY_N4VIA02
 
 __all__ = ["PROFILES"]
 
 
-def _channels(full_scale_ma: float) -> tuple[AnalogChannel, ...]:
+def _channels(full_scale_ma: float) -> tuple[AnalogChannelSpec, ...]:
     """Return the four channels in register order: both currents, both voltages."""
     return (
-        AnalogChannel(
+        AnalogChannelSpec(
             key="current_1",
             terminal="I1-/O1-",
             quantity="current",
@@ -23,7 +23,7 @@ def _channels(full_scale_ma: float) -> tuple[AnalogChannel, ...]:
             minimum=0.0,
             maximum=full_scale_ma,
         ),
-        AnalogChannel(
+        AnalogChannelSpec(
             key="current_2",
             terminal="I2-/O2-",
             quantity="current",
@@ -32,7 +32,7 @@ def _channels(full_scale_ma: float) -> tuple[AnalogChannel, ...]:
             minimum=0.0,
             maximum=full_scale_ma,
         ),
-        AnalogChannel(
+        AnalogChannelSpec(
             key="voltage_1",
             terminal="I1±",
             quantity="voltage",
@@ -41,7 +41,7 @@ def _channels(full_scale_ma: float) -> tuple[AnalogChannel, ...]:
             minimum=0.0,
             maximum=30.0,
         ),
-        AnalogChannel(
+        AnalogChannelSpec(
             key="voltage_2",
             terminal="I2±",
             quantity="voltage",

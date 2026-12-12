@@ -8,7 +8,7 @@ from typing import Final
 from eletechsup_modbus_library.const import CorrectionKind, ResetStyle
 from eletechsup_modbus_library.families.base import DeviceFamily
 
-from .layout import PTDNC04Layout
+from .layout import build
 
 __all__ = ["FAMILY_PTDNC04"]
 
@@ -20,7 +20,7 @@ FAMILY_PTDNC04_KEY: Final = "ptdnc04"
 FAMILY_PTDNC04: Final = DeviceFamily(
     key=FAMILY_PTDNC04_KEY,
     name="PTDNC04",
-    layout=PTDNC04Layout,
+    build=build,
     min_address=1,
     max_address=247,
     parity_codes=MappingProxyType({"N": 0, "E": 1, "O": 2}),

@@ -9,7 +9,7 @@ from eletechsup_modbus_library.const import CorrectionKind, ResetStyle
 from eletechsup_modbus_library.families.base import DeviceFamily
 
 from .components import MAX_RETURN_TIME_STEPS
-from .layout import N4AIALayout
+from .layout import build
 
 __all__ = ["FAMILY_N4AIA"]
 
@@ -22,7 +22,7 @@ FAMILY_N4AIA_KEY: Final = "n4aia"
 FAMILY_N4AIA: Final = DeviceFamily(
     key=FAMILY_N4AIA_KEY,
     name="N4AIA",
-    layout=N4AIALayout,
+    build=build,
     min_address=1,
     max_address=248,
     parity_codes=MappingProxyType({"N": 0, "E": 1, "O": 2}),

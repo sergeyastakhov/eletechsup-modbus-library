@@ -226,7 +226,7 @@ async def test_settings_are_two_windows(mock_modbus_unit, device: EletechsupDevi
     settings = device.settings
     assert settings.product_id == 2508
     assert settings.auto_report_seconds == 5
-    assert settings.relation is None
+    assert not hasattr(settings, "relation")
     assert settings.return_time_ms == 80
     assert settings.baudrate == 9600
     assert settings.parity.name == "NONE"

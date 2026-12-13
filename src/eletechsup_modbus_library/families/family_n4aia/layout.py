@@ -4,7 +4,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Final
 
-from eletechsup_modbus_library.blocks import AnalogBlock, Blocks, SettingsBlock
+from eletechsup_modbus_library.blocks import (
+    AnalogBlock,
+    AutoReportSettingsBlock,
+    Blocks,
+)
 
 from .components import (
     N4AIAAnalog08,
@@ -47,14 +51,13 @@ def build(unit: ModbusUnit, profile: DeviceProfile) -> Blocks:
     if analog is None or corrections is None:
         message = f"{profile.model}: unsupported analog channel count {count}"
         raise ValueError(message)
-    settings = SettingsBlock(unit, profile, N4AIASettings(unit))
+    settings = AutoReportSettingsBlock(unit, profile, N4AIASettings(unit))
     return Blocks(
         analog=AnalogBlock(
             unit,
             profile,
             analog(unit),
             corrections(unit),
-            settings=settings,
         ),
         settings=settings,
     )

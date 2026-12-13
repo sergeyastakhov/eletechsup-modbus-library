@@ -8,9 +8,9 @@ from eletechsup_modbus_library.blocks import (
     AnalogBlock,
     Blocks,
     DigitalBlock,
-    SettingsBlock,
 )
 
+from .blocks import R4D7G04SettingsBlock
 from .components import (
     R4D7G04AnalogInputs,
     R4D7G04Corrections,
@@ -28,7 +28,7 @@ __all__ = ["build"]
 
 def build(unit: ModbusUnit, profile: DeviceProfile) -> Blocks:
     """Assemble the digital, analog and settings blocks of an R4D7G04."""
-    settings = SettingsBlock(unit, profile, R4D7G04Settings(unit))
+    settings = R4D7G04SettingsBlock(unit, profile, R4D7G04Settings(unit))
     return Blocks(
         digital=DigitalBlock(unit, profile, R4D7G04State(unit)),
         analog=AnalogBlock(
@@ -36,7 +36,6 @@ def build(unit: ModbusUnit, profile: DeviceProfile) -> Blocks:
             profile,
             R4D7G04AnalogInputs(unit),
             R4D7G04Corrections(unit),
-            settings=settings,
         ),
         settings=settings,
     )

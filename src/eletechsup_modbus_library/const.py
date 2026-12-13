@@ -92,6 +92,20 @@ class Parity(IntEnum):
     EVEN = 2
 
 
+class TemperatureUnit(IntEnum):
+    """Unit the PT21A01 and PT22B01 report temperature in."""
+
+    CELSIUS = 0
+    FAHRENHEIT = 1
+
+
+class TemperatureResolution(IntEnum):
+    """Step the PTDNC04 reports temperature with."""
+
+    TENTH = 0
+    HUNDREDTH = 1
+
+
 BAUDRATES: Final[dict[int, int]] = {
     0: 1200,
     1: 2400,

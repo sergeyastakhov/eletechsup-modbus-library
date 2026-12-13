@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from eletechsup_modbus_library.blocks import AnalogBlock, Blocks, SettingsBlock
+from eletechsup_modbus_library.blocks import AnalogBlock, Blocks
 
+from .blocks import PTDNC04SettingsBlock
 from .components import (
     PTDNC04Corrections,
     PTDNC04Measurements,
@@ -26,14 +27,14 @@ def build(unit: ModbusUnit, profile: DeviceProfile) -> Blocks:
     The analog block also gets the settings block: the temperature resolution is
     a device setting, and the channel decode reads it from there.
     """
-    settings = SettingsBlock(unit, profile, PTDNC04Settings(unit))
+    settings = PTDNC04SettingsBlock(unit, profile, PTDNC04Settings(unit))
     return Blocks(
         analog=AnalogBlock(
             unit,
             profile,
             PTDNC04Measurements(unit),
             PTDNC04Corrections(unit),
-            settings=settings,
+            scale=lambda: settings.resolution,
         ),
         settings=settings,
     )

@@ -6,9 +6,9 @@ from typing import TYPE_CHECKING
 
 from eletechsup_modbus_library.blocks import (
     AnalogBlock,
+    AutoReportSettingsBlock,
     Blocks,
     ServiceBlock,
-    SettingsBlock,
 )
 
 from .components import (
@@ -32,14 +32,13 @@ def build(unit: ModbusUnit, profile: DeviceProfile) -> Blocks:
     The undocumented block 0x00A0-0x00A3 is a service block: it is not part of
     the poll and is read only when a caller asks for it.
     """
-    settings = SettingsBlock(unit, profile, N4VIA02Settings(unit))
+    settings = AutoReportSettingsBlock(unit, profile, N4VIA02Settings(unit))
     return Blocks(
         analog=AnalogBlock(
             unit,
             profile,
             N4VIA02Measurements(unit),
             N4VIA02Corrections(unit),
-            settings=settings,
         ),
         settings=settings,
         service=ServiceBlock(unit, profile, N4VIA02Service(unit)),

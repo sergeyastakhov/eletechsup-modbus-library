@@ -154,7 +154,7 @@ async def test_settings_are_one_window_without_ff(
     assert settings.baudrate == 9600
     assert settings.parity is None
     assert settings.product_id is None
-    assert settings.auto_report_seconds is None
+    assert not hasattr(settings, "auto_report_seconds")
 
 
 async def test_parity_write_is_refused(mock_modbus_unit, device: EletechsupDevice) -> None:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from .blocks import R4D7G04SettingsBlock
 from .components import (
     R4D7G04AnalogInputs,
     R4D7G04Corrections,
@@ -18,6 +19,7 @@ __all__ = [
     "R4D7G04AnalogInputs",
     "R4D7G04Corrections",
     "R4D7G04Settings",
+    "R4D7G04SettingsBlock",
     "R4D7G04State",
     "build",
 ]

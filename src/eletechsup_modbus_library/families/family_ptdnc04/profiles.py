@@ -35,7 +35,6 @@ def _channels(minimum: float, maximum: float) -> tuple[AnalogChannelSpec, ...]:
                 signed=True,
                 minimum=minimum,
                 maximum=maximum,
-                scale_setting="resolution",
                 scale_values=_TEMPERATURE_SCALES,
             ),
             AnalogChannelSpec(

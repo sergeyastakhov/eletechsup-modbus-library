@@ -221,9 +221,9 @@ tried, so a slow or unreachable device never hides the state that was read succe
 
 Settings writes are verified. Every settings write is followed by a read-back, and a device that
 acknowledges a write but keeps another value raises `ValueNotStoredError` instead of pretending success.
-A family field that has no setter of its own — the PT temperature unit, the PTDNC04 resolution — is
-written by name: `await device.settings.write("temperature_unit", 1)`, with the same validator and the
-same read-back.
+A family that adds its own settings has its own block class: `device.settings` of a PTDNC04 is a
+`PTDNC04SettingsBlock` with `resolution` and `timeout`, and `isinstance` tells a caller which settings
+the family has. A setting is reached by its typed member — there is no write by field name.
 The exceptions are the factory reset, after which the device changes speed, parity and address so a
 read-back would fail for reasons that are not an error, and RYR channel commands: momentary, interlock
 and delay change the relay asynchronously, so the next state poll shows the result. Corrections on

@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from eletechsup_modbus_library.blocks import AnalogBlock, Blocks, SettingsBlock
+from eletechsup_modbus_library.blocks import AnalogBlock, Blocks
 
+from .blocks import PT21A01SettingsBlock
 from .components import PT21A01Corrections, PT21A01Measurements, PT21A01Settings
 
 if TYPE_CHECKING:
@@ -18,14 +19,13 @@ __all__ = ["build"]
 
 def build(unit: ModbusUnit, profile: DeviceProfile) -> Blocks:
     """Assemble the analog and settings blocks of a PT21A01 or PT22B01."""
-    settings = SettingsBlock(unit, profile, PT21A01Settings(unit))
+    settings = PT21A01SettingsBlock(unit, profile, PT21A01Settings(unit))
     return Blocks(
         analog=AnalogBlock(
             unit,
             profile,
             PT21A01Measurements(unit),
             PT21A01Corrections(unit),
-            settings=settings,
         ),
         settings=settings,
     )

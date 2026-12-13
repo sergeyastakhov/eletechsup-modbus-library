@@ -4,7 +4,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from eletechsup_modbus_library.blocks import AnalogBlock, Blocks, SettingsBlock
+from eletechsup_modbus_library.blocks import (
+    AnalogBlock,
+    AutoReportSettingsBlock,
+    Blocks,
+)
 
 from .components import PTA9B01Block
 
@@ -24,8 +28,8 @@ def build(unit: ModbusUnit, profile: DeviceProfile) -> Blocks:
     The family has no separate service block, but its settings live in that same
     compact block, so the settings block always exists.
     """
-    settings = SettingsBlock(unit, profile, PTA9B01Block(unit))
+    settings = AutoReportSettingsBlock(unit, profile, PTA9B01Block(unit))
     return Blocks(
-        analog=AnalogBlock(unit, profile, PTA9B01Block(unit), settings=settings),
+        analog=AnalogBlock(unit, profile, PTA9B01Block(unit)),
         settings=settings,
     )

@@ -16,7 +16,7 @@ from eletechsup_modbus_library import (
     Parity,
     ResetStyle,
     ResetUnitRequiredError,
-    SettingsBlock,
+    TemperatureResolution,
     UnknownModelError,
     UnsupportedOperationError,
     ValueOutOfRangeError,
@@ -35,6 +35,7 @@ from eletechsup_modbus_library.families.family_ptdnc04 import (
     PTDNC04Measurements,
     PTDNC04Settings,
 )
+from eletechsup_modbus_library.families.family_ptdnc04.blocks import PTDNC04SettingsBlock
 
 
 def test_address_ceiling_is_254() -> None:
@@ -189,6 +190,28 @@ async def test_ptdnc04_reserved_words_are_one_group(mock_modbus_unit) -> None:
     assert [word.value for word in reserved] == [1, 2, 3, 4]
 
 
+async def test_ptdnc04_resolution_and_timeout_are_typed(mock_modbus_unit) -> None:
+    """The family block writes its own settings through typed setters."""
+    mock_modbus_unit.holding.update({0x00F3: 30, 0x00F5: 1})
+    device = EletechsupDevice(mock_modbus_unit, require_profile("PTDNC04 B"))
+    settings = device.settings
+    assert isinstance(settings, PTDNC04SettingsBlock)
+    writes = []
+    mock_modbus_unit.on_write(writes.append)
+
+    await device.async_update(settings)
+
+    assert settings.resolution is TemperatureResolution.HUNDREDTH
+    assert settings.timeout == 30
+
+    await settings.set_resolution(TemperatureResolution.TENTH)
+    await settings.set_timeout(45)
+
+    assert [(event.address, event.values) for event in writes] == [(0x00F5, [0]), (0x00F3, [45])]
+    assert settings.resolution is TemperatureResolution.TENTH
+    assert settings.timeout == 45
+
+
 async def test_write_only_correction_sends_one_frame_and_no_read(mock_modbus_unit) -> None:
     """A family without read-back must not try to verify the correction."""
     device = EletechsupDevice(mock_modbus_unit, require_profile("PT21A01 A"))
@@ -264,16 +287,16 @@ async def test_pta9b01_and_clone_corrections_are_write_only(mock_modbus_unit) ->
 
 
 def test_ptdnc04_profiles_use_the_right_blocks(mock_modbus_unit) -> None:
-    """The family builds the four-channel analog block, not the mask layout."""
+    """The family builds the four-channel analog block and its own settings class."""
     profile = require_profile("PTDNC04 A")
     device = EletechsupDevice(mock_modbus_unit, profile)
 
     assert isinstance(device.analog, AnalogBlock)
-    assert isinstance(device.settings, SettingsBlock)
+    assert isinstance(device.settings, PTDNC04SettingsBlock)
     assert device.digital is None
     assert len(device.analog.inputs) == 8
-    assert profile.analog_inputs[0].scale_setting == "resolution"
-    assert profile.analog_inputs[1].scale_setting is None
+    assert profile.analog_inputs[0].scale_values == ((0, 0.1), (1, 0.01))
+    assert profile.analog_inputs[1].scale_values == ()
 
 
 async def test_pt21a01_address_254_and_rejects_255(mock_modbus_unit) -> None:
@@ -297,10 +320,12 @@ async def test_pta9b01_has_no_parity_or_return_time(mock_modbus_unit) -> None:
     writes = []
     mock_modbus_unit.on_write(writes.append)
 
+    assert device.profile.family.has_return_time is False
     with pytest.raises(UnsupportedOperationError):
         await device.settings.set_link(parity=Parity.NONE)
     with pytest.raises(UnsupportedOperationError):
         await device.settings.set_return_time(100)
+    assert device.settings.return_time_ms is None
     assert writes == []
 
 

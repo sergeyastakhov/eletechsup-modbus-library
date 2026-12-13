@@ -35,6 +35,8 @@ from .errors import (
 from .values import register_word
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from modbus_connection import ModbusUnit
     from modbus_connection.model import Component, Raw
 
@@ -43,10 +45,13 @@ if TYPE_CHECKING:
 
 __all__ = [
     "AnalogBlock",
+    "AutoReportSettingsBlock",
     "Block",
     "Blocks",
     "DigitalBlock",
+    "DualAutoReportSettingsBlock",
     "PwmBlock",
+    "RelationSettingsBlock",
     "ServiceBlock",
     "SettingsBlock",
 ]
@@ -260,19 +265,24 @@ class AnalogBlock(Block):
         measurements: Component,
         corrections: Component | None = None,
         *,
-        settings: SettingsBlock | None = None,
+        scale: Callable[[], int | None] | None = None,
     ) -> None:
-        """Keep the measurement block, the corrections and the resolution source."""
+        """Keep the measurements, the corrections and the scale source.
+
+        ``scale`` is the family's typed reader for a setting the decode depends
+        on — today the PTDNC04 temperature resolution. It is a callable rather
+        than a field name so the block never looks a setting up by string.
+        """
         super().__init__(unit, profile, measurements)
         self._measurements = measurements
         self._corrections = corrections
+        self._scale = scale
         self._correction_components: tuple[Component, ...] = (
             () if corrections is None else (corrections,)
         )
         self._correction_group = (
             None if corrections is None else ComponentGroup(unit, (corrections,))
         )
-        self._settings = settings
         self.inputs = tuple(
             AnalogChannel(self, channel, spec) for channel, spec in enumerate(profile.analog_inputs)
         )
@@ -301,7 +311,7 @@ class AnalogBlock(Block):
         raw = self._measurement_word(channel, spec)
         if raw is None:
             return None
-        setting = None if self._settings is None else self._settings.raw(spec.scale_setting)
+        setting = None if self._scale is None else self._scale()
         return spec.decode(raw, setting=setting)
 
     def correction_value(self, channel: int) -> int | None:
@@ -430,30 +440,30 @@ class SettingsBlock(Block):
         super().__init__(unit, profile, component)
         self._component = component
 
-    def raw(self, field: str | None) -> int | None:
+    def _word(self, field: str | None) -> int | None:
         """Return one raw register of the block, or ``None`` when it has none."""
         return _field(self._component, field)
 
     @property
     def product_id(self) -> int | None:
         """The Product ID the device reports, if the family has the register."""
-        return self.raw("product_id")
+        return self._word("product_id")
 
     @property
     def address(self) -> int | None:
         """The configured bus address."""
-        return self.raw("address")
+        return self._word("address")
 
     @property
     def return_time_ms(self) -> int | None:
         """The answer delay in milliseconds, converted from the family step."""
-        raw = self.raw("return_time")
+        raw = self._word("return_time")
         return None if raw is None else raw * self._profile.family.bus_delay_step_ms
 
     @property
     def baudrate(self) -> int | None:
         """The configured baud rate in bit/s, or ``None`` for an unknown code."""
-        code = self.raw("baudrate_code")
+        code = self._word("baudrate_code")
         reverse = {value: rate for rate, value in self._baudrate_codes.items()}
         rate = None if code is None else reverse.get(code)
         return rate if rate in self._profile.family.baudrates else None
@@ -461,58 +471,16 @@ class SettingsBlock(Block):
     @property
     def parity(self) -> Parity | None:
         """The configured parity, or ``None`` for an unknown code."""
-        code = self.raw("parity_code")
+        code = self._word("parity_code")
         if code is None:
             return None
         name = self._parity_names.get(code)
         return _PARITY_BY_NAME.get(name) if name is not None else None
 
-    @property
-    def relation(self) -> RelationMode | None:
-        """The decoded relation mode, or ``None`` for an unknown code."""
-        code = self.raw("relation")
-        if code is None:
-            return None
-        return RelationMode(code) if code in RelationMode._value2member_map_ else None
-
-    @property
-    def auto_report_seconds(self) -> int | None:
-        """The single auto-report period, if the family has one field."""
-        return self.raw("auto_report")
-
-    @property
-    def auto_report_ai_seconds(self) -> int | None:
-        """The analog auto-report period, if the family has it."""
-        return self.raw("auto_report_ai")
-
-    @property
-    def auto_report_di_seconds(self) -> int | None:
-        """The discrete auto-report period, if the family has it."""
-        return self.raw("auto_report_di")
-
-    async def set_relation(self, mode: RelationMode) -> None:
-        """Set the relation between inputs and outputs and verify it."""
-        if mode not in RelationMode._value2member_map_:
-            raise ValueOutOfRangeError("relation", int(mode), 0, 5)
-        await self._write("relation", int(mode))
-
-    async def set_auto_report(self, seconds: int) -> None:
-        """Set the single auto-report period and verify it."""
-        self._check_value("auto report", seconds, 0, MAX_AUTO_REPORT_SECONDS)
-        await self._write("auto_report", seconds)
-
-    async def set_auto_report_ai(self, seconds: int) -> None:
-        """Set the analog auto-report period and verify it."""
-        self._check_value("analog auto report", seconds, 0, MAX_AUTO_REPORT_SECONDS)
-        await self._write("auto_report_ai", seconds, operation="analog auto report")
-
-    async def set_auto_report_di(self, seconds: int) -> None:
-        """Set the discrete auto-report period and verify it."""
-        self._check_value("discrete auto report", seconds, 0, MAX_AUTO_REPORT_SECONDS)
-        await self._write("auto_report_di", seconds, operation="discrete auto report")
-
     async def set_return_time(self, milliseconds: int) -> None:
         """Set the answer delay, converting milliseconds into family steps."""
+        if not self._profile.family.has_return_time:
+            raise UnsupportedOperationError(self._profile.model, "return time write")
         await self._write("return_time", self._units_for_ms("return time", milliseconds))
 
     async def set_address(self, address: int) -> int:
@@ -560,10 +528,10 @@ class SettingsBlock(Block):
         if parity_code is not None:
             await self._component.write("parity_code", parity_code)
         await self.async_update()
-        if baud_code is not None and self.raw("baudrate_code") != baud_code:
-            raise ValueNotStoredError("baudrate code", baud_code, self.raw("baudrate_code"))
-        if parity_code is not None and self.raw("parity_code") != parity_code:
-            raise ValueNotStoredError("parity code", parity_code, self.raw("parity_code"))
+        if baud_code is not None and self._word("baudrate_code") != baud_code:
+            raise ValueNotStoredError("baudrate code", baud_code, self._word("baudrate_code"))
+        if parity_code is not None and self._word("parity_code") != parity_code:
+            raise ValueNotStoredError("parity code", parity_code, self._word("parity_code"))
 
     async def factory_reset(self, *, reset_unit: ModbusUnit | None = None) -> None:
         """Reset the device to factory defaults.
@@ -592,16 +560,6 @@ class SettingsBlock(Block):
             raise ResetUnitRequiredError(self._profile.model, family.reset_unit_id)
         await reset_unit.write_register(HOLDING_FACTORY_RESET, FACTORY_RESET_VALUE)
 
-    async def write(self, field: str, value: int) -> None:
-        """Write one word of the settings block by field name and verify it.
-
-        The typed setters are the preferred API. This one serves a family field
-        that has no setter of its own, such as the PT temperature unit or the
-        PTDNC04 resolution: the component's declarative validator still checks
-        the value, and the block still reads the window back.
-        """
-        await self._write(field, value)
-
     async def _write(
         self,
         field: str,
@@ -615,7 +573,7 @@ class SettingsBlock(Block):
             raise UnsupportedOperationError(self._profile.model, operation or field)
         await self._component.write(field, value)
         await self.async_update()
-        stored = self.raw(field)
+        stored = self._word(field)
         if stored != value:
             raise ValueNotStoredError(label or field, value, stored)
 
@@ -661,6 +619,62 @@ class SettingsBlock(Block):
     def _check_value(field: str, value: int, minimum: int, maximum: int) -> None:
         if not minimum <= value <= maximum:
             raise ValueOutOfRangeError(field, value, minimum, maximum)
+
+
+class AutoReportSettingsBlock(SettingsBlock):
+    """A settings block that reports its values periodically."""
+
+    @property
+    def auto_report_seconds(self) -> int | None:
+        """The single auto-report period, in seconds."""
+        return self._word("auto_report")
+
+    async def set_auto_report(self, seconds: int) -> None:
+        """Set the single auto-report period and verify it."""
+        self._check_value("auto report", seconds, 0, MAX_AUTO_REPORT_SECONDS)
+        await self._write("auto_report", seconds)
+
+
+class DualAutoReportSettingsBlock(AutoReportSettingsBlock):
+    """A settings block with separate analog and discrete report periods."""
+
+    @property
+    def auto_report_ai_seconds(self) -> int | None:
+        """The analog auto-report period, in seconds."""
+        return self._word("auto_report_ai")
+
+    @property
+    def auto_report_di_seconds(self) -> int | None:
+        """The discrete auto-report period, in seconds."""
+        return self._word("auto_report_di")
+
+    async def set_auto_report_ai(self, seconds: int) -> None:
+        """Set the analog auto-report period and verify it."""
+        self._check_value("analog auto report", seconds, 0, MAX_AUTO_REPORT_SECONDS)
+        await self._write("auto_report_ai", seconds, operation="analog auto report")
+
+    async def set_auto_report_di(self, seconds: int) -> None:
+        """Set the discrete auto-report period and verify it."""
+        self._check_value("discrete auto report", seconds, 0, MAX_AUTO_REPORT_SECONDS)
+        await self._write("auto_report_di", seconds, operation="discrete auto report")
+
+
+class RelationSettingsBlock(SettingsBlock):
+    """A settings block whose outputs follow its inputs in a selectable mode."""
+
+    @property
+    def relation(self) -> RelationMode | None:
+        """The decoded relation mode, or ``None`` for an unknown code."""
+        code = self._word("relation")
+        if code is None:
+            return None
+        return RelationMode(code) if code in RelationMode._value2member_map_ else None
+
+    async def set_relation(self, mode: RelationMode) -> None:
+        """Set the relation between inputs and outputs and verify it."""
+        if mode not in RelationMode._value2member_map_:
+            raise ValueOutOfRangeError("relation", int(mode), 0, 5)
+        await self._write("relation", int(mode))
 
 
 class ServiceBlock(Block):

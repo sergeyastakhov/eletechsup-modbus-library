@@ -327,8 +327,8 @@ async def test_settings_are_read_as_five_registers(mock_modbus_unit) -> None:
     assert [(event.address, event.count) for event in mock_modbus_unit.read_events] == [(0x00FB, 5)]
     settings = device.settings
     assert settings.product_id is None
-    assert settings.auto_report_seconds is None
-    assert settings.relation is None
+    assert not hasattr(settings, "auto_report_seconds")
+    assert not hasattr(settings, "relation")
     assert settings.return_time_ms == 200
     assert settings.address == 2
     assert settings.baudrate == 19200

@@ -25,7 +25,6 @@ def build(unit: ModbusUnit, profile: DeviceProfile) -> Blocks:
             profile,
             N43VD04Measurements(unit),
             N43VD04Corrections(unit),
-            settings=settings,
         ),
         settings=settings,
     )

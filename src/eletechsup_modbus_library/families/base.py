@@ -65,6 +65,8 @@ class DeviceFamily:
     address_applies_immediately: bool = False
     bus_settings_need_power_cycle: bool = True
     has_product_id: bool = True
+    #: The family has the answer-delay register; PTA9B01 and its clone do not.
+    has_return_time: bool = True
     reset_unit_id: int | None = None
     reset_style: ResetStyle = ResetStyle.FRAME
     reset_code: int | None = None

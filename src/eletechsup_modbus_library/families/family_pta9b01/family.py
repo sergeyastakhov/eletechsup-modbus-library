@@ -31,6 +31,7 @@ FAMILY_PTA9B01: Final = DeviceFamily(
     address_writable=True,
     address_applies_immediately=True,
     has_product_id=False,
+    has_return_time=False,
     reset_style=ResetStyle.SPEED_CODE,
     reset_code=5,
     correction=CorrectionKind.ABSOLUTE,

@@ -46,6 +46,7 @@ def test_family_declares_the_n4via02_quirks() -> None:
     assert family.address_writable is True
     assert family.address_applies_immediately is True
     assert family.has_product_id is False
+    assert family.has_return_time is True
     assert family.reset_unit_id is None
     assert family.correction is CorrectionKind.ABSOLUTE
     assert family.correction_readback is False

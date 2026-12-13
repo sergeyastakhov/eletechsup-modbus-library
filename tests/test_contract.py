@@ -7,12 +7,15 @@ from modbus_connection import ModbusExceptionError, ModbusTimeoutError
 from support import build_without_settings, empty_blocks, synthetic_family, synthetic_profile
 
 from eletechsup_modbus_library import (
+    AutoReportSettingsBlock,
     Blocks,
     ChannelOutOfRangeError,
     DeviceProfile,
     EletechsupDevice,
     Parity,
     RelationMode,
+    RelationSettingsBlock,
+    SettingsBlock,
     UnknownFamilyError,
     UnsupportedOperationError,
     UnsupportedValueError,
@@ -24,6 +27,10 @@ from eletechsup_modbus_library import (
     profiles_for_family,
     require_profile,
 )
+from eletechsup_modbus_library.families.family_10ioaxx import IOAXXSettingsBlock
+from eletechsup_modbus_library.families.family_pt21a01 import PT21A01SettingsBlock
+from eletechsup_modbus_library.families.family_ptdnc04 import PTDNC04SettingsBlock
+from eletechsup_modbus_library.families.family_r4d7g04 import R4D7G04SettingsBlock
 
 PROFILE = require_profile("10IOA04")
 
@@ -455,3 +462,48 @@ async def test_mask_boundaries_are_accepted(
     """The empty mask and the full mask are both valid."""
     await device.digital.set_outputs_mask(mask)
     assert mock_modbus_unit.holding[0x0080] == written
+
+
+@pytest.mark.parametrize(
+    ("model", "settings_class"),
+    [
+        pytest.param("10IOA04", IOAXXSettingsBlock, id="10ioaxx"),
+        pytest.param("R4D7G04", R4D7G04SettingsBlock, id="r4d7g04"),
+        pytest.param("PT21A01 A", PT21A01SettingsBlock, id="pt21a01"),
+        pytest.param("PTDNC04 A", PTDNC04SettingsBlock, id="ptdnc04"),
+        pytest.param("N4AIA08", AutoReportSettingsBlock, id="n4aia"),
+        pytest.param("N4VIA02 1 A", AutoReportSettingsBlock, id="n4via02"),
+        pytest.param("PTA9B01 A", AutoReportSettingsBlock, id="pta9b01"),
+        pytest.param("N43VD04 10 V", SettingsBlock, id="n43vd04"),
+        pytest.param("PWM8A04", SettingsBlock, id="pwm8a04"),
+        pytest.param("RYR416C", SettingsBlock, id="ryr"),
+    ],
+)
+def test_every_family_builds_its_settings_class(
+    mock_modbus_unit, model: str, settings_class: type[SettingsBlock]
+) -> None:
+    """The settings block type is the family's declaration of its own settings."""
+    device = EletechsupDevice(mock_modbus_unit, require_profile(model))
+
+    assert type(device.settings) is settings_class
+
+
+def test_the_mixins_share_the_base_without_conflict() -> None:
+    """Relation and auto-report widen the base and do not override each other."""
+    assert IOAXXSettingsBlock.__mro__[:4] == (
+        IOAXXSettingsBlock,
+        RelationSettingsBlock,
+        AutoReportSettingsBlock,
+        SettingsBlock,
+    )
+    assert issubclass(R4D7G04SettingsBlock, RelationSettingsBlock)
+    assert issubclass(R4D7G04SettingsBlock, AutoReportSettingsBlock)
+
+
+@pytest.mark.parametrize("model", ["PT21A01 A", "PTDNC04 A", "10IOA04", "PWM8A04"])
+def test_the_settings_block_has_no_string_api(mock_modbus_unit, model: str) -> None:
+    """A setting is reached by its typed member, never by a field name."""
+    device = EletechsupDevice(mock_modbus_unit, require_profile(model))
+
+    assert not hasattr(device.settings, "raw")
+    assert not hasattr(device.settings, "write")

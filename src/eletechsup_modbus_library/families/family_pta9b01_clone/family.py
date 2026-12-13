@@ -30,6 +30,7 @@ FAMILY_PTA9B01_CLONE: Final = DeviceFamily(
     address_writable=True,
     address_applies_immediately=True,
     has_product_id=False,
+    has_return_time=False,
     reset_style=ResetStyle.NONE,
     correction=CorrectionKind.OFFSET,
     correction_readback=False,

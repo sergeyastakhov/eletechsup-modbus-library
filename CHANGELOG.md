@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.15.0 - 2026-12-13
+
+The settings block is a class hierarchy. Breaking: `SettingsBlock.write` and `SettingsBlock.raw` are
+gone, so a setting is reached by its typed member and never by a field name.
+
+- `SettingsBlock` keeps the settings window, the read-back verification and the connection parameters:
+  `address`, `set_address`, `baudrate`, `parity`, `set_link`, `return_time_ms`, `set_return_time`,
+  `factory_reset` and `product_id`.
+- `AutoReportSettingsBlock` adds `auto_report_seconds` and `set_auto_report`;
+  `DualAutoReportSettingsBlock` adds the separate analog and discrete periods;
+  `RelationSettingsBlock` adds `relation` and `set_relation`.
+- A family that introduces its own setting extends one of them: `PT21A01SettingsBlock`
+  (`temperature_unit`, `set_temperature_unit`), `PTDNC04SettingsBlock` (`resolution`, `set_resolution`,
+  `timeout`, `set_timeout`), `IOAXXSettingsBlock` and `R4D7G04SettingsBlock`. A family without its own
+  settings uses a base class, so the type of `device.settings` is the list of settings the family has.
+- `SettingsBlock.write(field, value)` and `SettingsBlock.raw(field)` are removed. Reading a raw word for
+  diagnostics is `device.async_read_raw()`.
+- `AnalogChannelSpec.scale_setting` (a field name) is removed: the analog block takes a typed `scale`
+  reader, so the PTDNC04 decode asks the settings block for its resolution.
+- `TemperatureUnit` and `TemperatureResolution` enums describe the two family settings that were raw
+  integers.
+- The frames are unchanged: every write is still one register plus a read-back of the window.
+- `DeviceFamily.has_return_time` says whether the family has the answer-delay register; it is `False`
+  for `PTA9B01` and its clone, so a caller does not create a setting that can never be read or written.
+
 ## 0.14.0 - 2026-12-13
 
 The library model is rebuilt around blocks and channels. This release is breaking: the old device

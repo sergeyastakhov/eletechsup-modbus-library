@@ -30,18 +30,18 @@ class AnalogChannelSpec:
     terminal: str | None = None
     minimum: float | None = None
     maximum: float | None = None
-    scale_setting: str | None = None
     scale_values: tuple[tuple[int, float], ...] = ()
 
     def decode(self, raw: int, *, setting: int | None = None) -> float:
         """Turn a register word into the physical value.
 
-        ``setting`` is the current value of ``scale_setting`` when the channel's
-        resolution is a device setting rather than a profile constant.
+        ``setting`` is the value of the family setting that picks the step, when
+        the channel's resolution is a device setting rather than a profile
+        constant; a channel without ``scale_values`` ignores it.
         """
         word = raw - WORD_MODULUS if self.signed and raw >= SIGN_BIT else raw
         scale = self.scale
-        if self.scale_setting is not None and setting is not None:
+        if setting is not None and self.scale_values:
             scale = dict(self.scale_values).get(setting, self.scale)
         return word * scale
 
@@ -138,8 +138,10 @@ def _validate_analog_channels(channels: tuple[AnalogChannelSpec, ...], model: st
         if terminal in terminals:
             message = f"{model}: duplicate analog channel terminal {channel.terminal!r}"
             raise ValueError(message)
-        if channel.scale_setting is not None and not channel.scale_values:
-            message = f"{model}: {channel.key} declares a scale setting without values"
+        if channel.scale_values and len({code for code, _ in channel.scale_values}) != len(
+            channel.scale_values
+        ):
+            message = f"{model}: {channel.key} declares duplicate scale values"
             raise ValueError(message)
         if (
             channel.minimum is not None

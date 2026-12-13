@@ -6,10 +6,13 @@ from typing import Final
 
 from .blocks import (
     AnalogBlock,
+    AutoReportSettingsBlock,
     Block,
     Blocks,
     DigitalBlock,
+    DualAutoReportSettingsBlock,
     PwmBlock,
+    RelationSettingsBlock,
     ServiceBlock,
     SettingsBlock,
 )
@@ -49,6 +52,8 @@ from .const import (
     Parity,
     RelationMode,
     ResetStyle,
+    TemperatureResolution,
+    TemperatureUnit,
 )
 from .device import EletechsupDevice
 from .errors import (
@@ -90,7 +95,7 @@ from .registry import (
 )
 from .values import register_word
 
-__version__: Final = "0.14.0"
+__version__: Final = "0.15.0"
 
 __all__ = [
     "BAUDRATES",
@@ -131,6 +136,7 @@ __all__ = [
     "AnalogBlock",
     "AnalogChannel",
     "AnalogChannelSpec",
+    "AutoReportSettingsBlock",
     "Block",
     "Blocks",
     "Channel",
@@ -142,6 +148,7 @@ __all__ = [
     "DigitalBlock",
     "DigitalInput",
     "DigitalOutput",
+    "DualAutoReportSettingsBlock",
     "EletechsupDevice",
     "EletechsupError",
     "Parity",
@@ -149,10 +156,13 @@ __all__ = [
     "PwmChannel",
     "PwmChannelSpec",
     "RelationMode",
+    "RelationSettingsBlock",
     "ResetStyle",
     "ResetUnitRequiredError",
     "ServiceBlock",
     "SettingsBlock",
+    "TemperatureResolution",
+    "TemperatureUnit",
     "UnknownFamilyError",
     "UnknownModelError",
     "UnsupportedOperationError",

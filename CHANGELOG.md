@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.17.1 - 2026-12-15
+
+The README is now an overview of the library rather than a dump of every model and register map.
+
+- The PyPI page lists the twelve supported families with small illustrations, describes the common
+  capabilities, keeps the installation, a short usage example and the dependency bound, and links
+  to the documentation.
+- The detailed family notes, register maps and protocol research stay in the `docs/` directory;
+  small family thumbnails were added to `docs/images/`.
+
 ## 0.17.0 - 2026-12-15
 
 The inter-frame pause can be asked for explicitly, to stop the slow 10IOAXX firmware from losing

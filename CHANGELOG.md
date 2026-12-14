@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.17.0 - 2026-12-15
+
+The inter-frame pause can be asked for explicitly, to stop the slow 10IOAXX firmware from losing
+the RS485 link under steady polling.
+
+- `EletechsupDevice(..., message_spacing_ms=100)` passes the pause to the unit's
+  `set_message_spacing` in seconds; the default `None` leaves the transport setting untouched.
+  `set_message_spacing(milliseconds)` changes it at runtime, and `message_spacing_ms` exposes the
+  value for diagnostics. Values are whole milliseconds 0–60000.
+- The 10IOAXX firmware detection waits longer than the configured pause before each timed read, so
+  the transport's own wait is not mistaken for the module's response time.
+- The 10IOAXX facts now record rare freezes on a live Home Assistant and the stock modbus
+  integration fix (`message_wait_milliseconds: 100`), and that the module keeps switching relays
+  while only its RS485 link stops answering.
+
 ## 0.16.0 - 2026-12-15
 
 The 25IO family: 8, 16 and 32 inputs and field outputs, with two command sets behind the M0 jumper.

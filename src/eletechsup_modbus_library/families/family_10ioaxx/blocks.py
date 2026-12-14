@@ -88,12 +88,16 @@ class IOAXXSettingsBlock(RelationSettingsBlock, AutoReportSettingsBlock):
 
         The slow firmware answers in 92-169 ms and the fast one in 12-62 ms
         (the upper ends include the transport overhead), so the median of three
-        reads separates them with a margin. Nothing is written: the detection
-        must not change a setting of the device.
+        reads separates them with a margin. The pause before each read is longer
+        than the configured message spacing, so the transport's own pacing wait
+        does not land inside the measured interval and make a fast module look
+        slow. Nothing is written: the detection must not change a setting of
+        the device.
         """
+        spacing_s = (self.message_spacing_ms or 0) / 1000
         samples: list[float] = []
         for _ in range(DETECTION_READS):
-            await asyncio.sleep(DETECTION_PAUSE_S)
+            await asyncio.sleep(spacing_s + DETECTION_PAUSE_S)
             started = time.monotonic()
             await self._unit.read_holding_registers(SETTINGS_PRODUCT_ID, 1)
             samples.append((time.monotonic() - started) * 1000)

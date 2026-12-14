@@ -6,6 +6,8 @@ from typing import TYPE_CHECKING
 
 from modbus_connection.exceptions import ModbusError
 
+from .const import MAX_MESSAGE_SPACING_MS
+
 if TYPE_CHECKING:
     from modbus_connection import ModbusUnit
     from modbus_connection.model import Raw
@@ -14,6 +16,17 @@ if TYPE_CHECKING:
     from .profiles import DeviceProfile
 
 __all__ = ["EletechsupDevice"]
+
+
+def _check_message_spacing(milliseconds: object) -> int:
+    """Reject a spacing the transport could not use."""
+    if isinstance(milliseconds, bool) or not isinstance(milliseconds, int):
+        message = f"expected message spacing in milliseconds, got {milliseconds!r}"
+        raise ValueError(message)
+    if not 0 <= milliseconds <= MAX_MESSAGE_SPACING_MS:
+        message = f"message spacing {milliseconds} is outside 0..{MAX_MESSAGE_SPACING_MS}"
+        raise ValueError(message)
+    return milliseconds
 
 
 class EletechsupDevice:
@@ -25,11 +38,20 @@ class EletechsupDevice:
     block the family does not have is ``None`` rather than a stub.
     """
 
-    def __init__(self, unit: ModbusUnit, profile: DeviceProfile) -> None:
+    def __init__(
+        self,
+        unit: ModbusUnit,
+        profile: DeviceProfile,
+        *,
+        message_spacing_ms: int | None = None,
+    ) -> None:
         """Bind the object to a unit and build the blocks of its family."""
         self.modbus_unit = unit
         self._profile = profile
+        self._message_spacing_ms: int | None = None
         self._blocks = profile.family.build(unit, profile)
+        if message_spacing_ms is not None:
+            self.set_message_spacing(message_spacing_ms)
         self.digital = self._blocks.digital
         self.analog = self._blocks.analog
         self.pwm = self._blocks.pwm
@@ -40,6 +62,25 @@ class EletechsupDevice:
     def profile(self) -> DeviceProfile:
         """The model profile this object serves."""
         return self._profile
+
+    @property
+    def message_spacing_ms(self) -> int | None:
+        """The inter-frame pause the caller asked for, or ``None`` when not set."""
+        return self._message_spacing_ms
+
+    def set_message_spacing(self, milliseconds: int) -> None:
+        """Pause the link around this unit's requests, in milliseconds.
+
+        The pause is a transport setting, not a device register: it is passed
+        to the unit's ``set_message_spacing`` in seconds. ``None`` is only the
+        constructor default, which leaves the transport untouched; pass ``0``
+        to remove a previously set pause.
+        """
+        value = _check_message_spacing(milliseconds)
+        self.modbus_unit.set_message_spacing(value / 1000)
+        self._message_spacing_ms = value
+        if self._blocks.settings is not None:
+            self._blocks.settings.message_spacing_ms = value
 
     @property
     def blocks(self) -> Blocks:

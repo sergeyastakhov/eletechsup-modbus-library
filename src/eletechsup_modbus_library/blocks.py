@@ -439,6 +439,16 @@ class SettingsBlock(Block):
         """Keep the settings component; the family facts drive the meaning."""
         super().__init__(unit, profile, component)
         self._component = component
+        self._message_spacing_ms: int | None = None
+
+    @property
+    def message_spacing_ms(self) -> int | None:
+        """The inter-frame pause the device applies, when one is configured."""
+        return self._message_spacing_ms
+
+    @message_spacing_ms.setter
+    def message_spacing_ms(self, milliseconds: int | None) -> None:
+        self._message_spacing_ms = milliseconds
 
     def _word(self, field: str | None) -> int | None:
         """Return one raw register of the block, or ``None`` when it has none."""

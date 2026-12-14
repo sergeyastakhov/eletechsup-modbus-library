@@ -33,6 +33,9 @@ MAX_MODBUS_ADDRESS: Final = 254
 MAX_UNIT_ID: Final = 0xFF
 MAX_AUTO_REPORT_SECONDS: Final = 255
 
+#: The largest inter-frame pause a caller may ask the transport for.
+MAX_MESSAGE_SPACING_MS: Final = 60_000
+
 #: The widest answer-delay register the library knows about. Each family declares
 #: its own limit in its ``const.py``: 25 steps of 40 ms, 255 or 1000 steps of 1 ms.
 MAX_RETURN_TIME_STEPS_LIMIT: Final = 0xFFFF

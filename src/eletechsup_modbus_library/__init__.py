@@ -31,6 +31,7 @@ from .const import (
     INPUT_MASK_REGISTER,
     MANUFACTURER,
     MAX_AUTO_REPORT_SECONDS,
+    MAX_MESSAGE_SPACING_MS,
     MAX_MODBUS_ADDRESS,
     MAX_RETURN_TIME_STEPS_LIMIT,
     MAX_UNIT_ID,
@@ -89,7 +90,7 @@ from .registry import (
 )
 from .values import register_word
 
-__version__: Final = "0.16.0"
+__version__: Final = "0.17.0"
 
 __all__ = [
     "BAUDRATE_BY_CODE",
@@ -110,6 +111,7 @@ __all__ = [
     "INPUT_MASK_REGISTER",
     "MANUFACTURER",
     "MAX_AUTO_REPORT_SECONDS",
+    "MAX_MESSAGE_SPACING_MS",
     "MAX_MODBUS_ADDRESS",
     "MAX_RETURN_TIME_STEPS_LIMIT",
     "MAX_UNIT_ID",

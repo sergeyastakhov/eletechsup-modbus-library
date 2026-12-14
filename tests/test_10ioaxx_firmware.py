@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from typing import TYPE_CHECKING
 
 import pytest
@@ -38,6 +39,27 @@ def timed(unit: MockModbusUnit, delays: list[float]) -> MockModbusUnit:
         delay = pending.pop(0) if len(pending) > 1 else pending[0]
         await asyncio.sleep(delay)
         return await original(address, count)
+
+    unit.read_holding_registers = read  # type: ignore[method-assign]
+    return unit
+
+
+def paced(unit: MockModbusUnit, response: float) -> MockModbusUnit:
+    """Delay reads by ``response`` and emulate the transport's message spacing."""
+    original = unit.read_holding_registers
+    last_finished = 0.0
+
+    async def read(address: int, count: int) -> list[int]:
+        nonlocal last_finished
+        spacing = unit.message_spacing
+        wait = spacing - (time.monotonic() - last_finished)
+        if wait > 0:
+            await asyncio.sleep(wait)
+        await asyncio.sleep(response)
+        try:
+            return await original(address, count)
+        finally:
+            last_finished = time.monotonic()
 
     unit.read_holding_registers = read  # type: ignore[method-assign]
     return unit
@@ -93,6 +115,26 @@ async def test_the_transport_overhead_does_not_hide_the_fast_firmware(mock_modbu
     await settings.async_update()
 
     assert settings.firmware == "fast"
+
+
+@pytest.mark.parametrize(
+    ("response", "expected"),
+    [
+        pytest.param(0.020, "fast", id="fast"),
+        pytest.param(0.120, "slow", id="slow"),
+    ],
+)
+async def test_the_configured_spacing_does_not_hide_the_firmware(
+    mock_modbus_unit, response: float, expected: str
+) -> None:
+    """The transport's own pause must not land inside the measured response time."""
+    paced(mock_modbus_unit, response)
+    device = EletechsupDevice(mock_modbus_unit, require_profile("10IOA04"), message_spacing_ms=100)
+
+    await device.settings.async_update()
+
+    assert device.settings.firmware == expected
+    assert mock_modbus_unit.message_spacing == 0.1
 
 
 async def test_one_slow_read_does_not_change_the_variant(mock_modbus_unit) -> None:

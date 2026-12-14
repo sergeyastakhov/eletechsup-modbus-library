@@ -9,6 +9,7 @@ The README is now an overview of the library rather than a dump of every model a
   to the documentation.
 - The detailed family notes, register maps and protocol research stay in the `docs/` directory;
   small family thumbnails were added to `docs/images/`.
+- Each thumbnail in the README links to the full-size photograph of its family.
 
 ## 0.17.0 - 2026-12-15
 

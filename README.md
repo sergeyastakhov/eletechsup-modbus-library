@@ -35,33 +35,33 @@ live-verification status are in the [documentation](https://github.com/sergeyast
 
 | Photo | Family | What it is |
 |---|---|---|
-| ![10IOAXX modules](https://raw.githubusercontent.com/sergeyastakhov/eletechsup-modbus-library/main/docs/images/10ioaxx.webp) | **10IOAXX** | 1, 2, 4, 8 or 12 opto-isolated inputs with the same number of relays. Output and input masks, input-to-output relation modes, auto-report and link settings. Two firmware variants are supported and detected by response time. |
-| ![25IO modules](https://raw.githubusercontent.com/sergeyastakhov/eletechsup-modbus-library/main/docs/images/25io.webp) | **25IO** | 8, 16 or 32 inputs with the same number of field-effect outputs. Two command sets selected by the M0 jumper — per-channel commands or coils — are detected over the bus. Auto-report, relation modes, answer delay and link settings. |
-| ![RYR relay modules](https://raw.githubusercontent.com/sergeyastakhov/eletechsup-modbus-library/main/docs/images/ryr.webp) | **RYR** | 4, 8, 16 or 32 relays without inputs. State mask, coil writes and per-channel commands: on/off, toggle, interlock, momentary, delayed switching and all-on/all-off. |
-| ![R4D7G04 module](https://raw.githubusercontent.com/sergeyastakhov/eletechsup-modbus-library/main/docs/images/r4d7g04.webp) | **R4D7G04** | 4 relays, 2 discrete inputs and 3 analog inputs (0–20 mA, 0–10 V and 0–24 V). Separate auto-report periods, correction coefficients and a writable bus address. |
+| [![10IOAXX modules](https://raw.githubusercontent.com/sergeyastakhov/eletechsup-modbus-library/main/docs/images/10ioaxx.webp)](https://raw.githubusercontent.com/sergeyastakhov/eletechsup-modbus-library/main/docs/10ioaxx/images/family-10ioaxx.webp) | **10IOAXX** | 1, 2, 4, 8 or 12 opto-isolated inputs with the same number of relays. Output and input masks, input-to-output relation modes, auto-report and link settings. Two firmware variants are supported and detected by response time. |
+| [![25IO modules](https://raw.githubusercontent.com/sergeyastakhov/eletechsup-modbus-library/main/docs/images/25io.webp)](https://raw.githubusercontent.com/sergeyastakhov/eletechsup-modbus-library/main/docs/25io/images/family-25io.webp) | **25IO** | 8, 16 or 32 inputs with the same number of field-effect outputs. Two command sets selected by the M0 jumper — per-channel commands or coils — are detected over the bus. Auto-report, relation modes, answer delay and link settings. |
+| [![RYR relay modules](https://raw.githubusercontent.com/sergeyastakhov/eletechsup-modbus-library/main/docs/images/ryr.webp)](https://raw.githubusercontent.com/sergeyastakhov/eletechsup-modbus-library/main/docs/ryr/images/ryr-family.png) | **RYR** | 4, 8, 16 or 32 relays without inputs. State mask, coil writes and per-channel commands: on/off, toggle, interlock, momentary, delayed switching and all-on/all-off. |
+| [![R4D7G04 module](https://raw.githubusercontent.com/sergeyastakhov/eletechsup-modbus-library/main/docs/images/r4d7g04.webp)](https://raw.githubusercontent.com/sergeyastakhov/eletechsup-modbus-library/main/docs/r4d7g04/images/R4D7G04.webp) | **R4D7G04** | 4 relays, 2 discrete inputs and 3 analog inputs (0–20 mA, 0–10 V and 0–24 V). Separate auto-report periods, correction coefficients and a writable bus address. |
 
 ### Measurements
 
 | Photo | Family | What it is |
 |---|---|---|
-| ![N4AIA modules](https://raw.githubusercontent.com/sergeyastakhov/eletechsup-modbus-library/main/docs/images/n4aia.webp) | **N4AIA** | 8, 16 or 24 analog inputs for current and voltage; the model is identified by Product ID, and correction coefficients are applied by the device. |
-| ![N4VIA02 module](https://raw.githubusercontent.com/sergeyastakhov/eletechsup-modbus-library/main/docs/images/n4via02.webp) | **N4VIA02** | Two voltage and current measurement channels in 1 A, 2 A and 5 A current ranges; signed current and absolute calibration. |
-| ![N43VD04 module](https://raw.githubusercontent.com/sergeyastakhov/eletechsup-modbus-library/main/docs/images/n43vd04.webp) | **N43VD04** | Four voltage inputs in 5 V, 10 V and 20 V ranges; correction coefficients are applied by the device. |
+| [![N4AIA modules](https://raw.githubusercontent.com/sergeyastakhov/eletechsup-modbus-library/main/docs/images/n4aia.webp)](https://raw.githubusercontent.com/sergeyastakhov/eletechsup-modbus-library/main/docs/n4aia/images/n4aia-family.webp) | **N4AIA** | 8, 16 or 24 analog inputs for current and voltage; the model is identified by Product ID, and correction coefficients are applied by the device. |
+| [![N4VIA02 module](https://raw.githubusercontent.com/sergeyastakhov/eletechsup-modbus-library/main/docs/images/n4via02.webp)](https://raw.githubusercontent.com/sergeyastakhov/eletechsup-modbus-library/main/docs/n4via02/images/n4via02-board-front.png) | **N4VIA02** | Two voltage and current measurement channels in 1 A, 2 A and 5 A current ranges; signed current and absolute calibration. |
+| [![N43VD04 module](https://raw.githubusercontent.com/sergeyastakhov/eletechsup-modbus-library/main/docs/images/n43vd04.webp)](https://raw.githubusercontent.com/sergeyastakhov/eletechsup-modbus-library/main/docs/n43vd04/images/n43vd04-board.png) | **N43VD04** | Four voltage inputs in 5 V, 10 V and 20 V ranges; correction coefficients are applied by the device. |
 
 ### Temperature
 
 | Photo | Family | What it is |
 |---|---|---|
-| ![PT21A01 and PT22B01 modules](https://raw.githubusercontent.com/sergeyastakhov/eletechsup-modbus-library/main/docs/images/pt21a01.webp) | **PT21A01 / PT22B01** | Single-channel PT100 temperature readers exposing temperature and resistance, with absolute corrections. |
-| ![PTDNC04 module](https://raw.githubusercontent.com/sergeyastakhov/eletechsup-modbus-library/main/docs/images/ptdnc04.webp) | **PTDNC04** | Four-channel PT100/PT1000 reader with temperature and resistance per channel, selectable 0.1 °C or 0.01 °C resolution, timeout and absolute corrections. |
-| ![PTA9B01 module](https://raw.githubusercontent.com/sergeyastakhov/eletechsup-modbus-library/main/docs/images/pta9b01.webp) | **PTA9B01** | Single-channel PT100 reader on the compact early register map; absolute corrections, no parity or answer-delay register, reset through the speed register. |
-| ![PTA9B01 clone modules](https://raw.githubusercontent.com/sergeyastakhov/eletechsup-modbus-library/main/docs/images/pta9b01-clone.webp) | **PTA9B01 clone** | The unmarked clone of PTA9B01: same register map, speed code 5 means 115200, offset corrections and no software reset. |
+| [![PT21A01 and PT22B01 modules](https://raw.githubusercontent.com/sergeyastakhov/eletechsup-modbus-library/main/docs/images/pt21a01.webp)](https://raw.githubusercontent.com/sergeyastakhov/eletechsup-modbus-library/main/docs/pt21a01/images/PT21A01-PT22B01.webp) | **PT21A01 / PT22B01** | Single-channel PT100 temperature readers exposing temperature and resistance, with absolute corrections. |
+| [![PTDNC04 module](https://raw.githubusercontent.com/sergeyastakhov/eletechsup-modbus-library/main/docs/images/ptdnc04.webp)](https://raw.githubusercontent.com/sergeyastakhov/eletechsup-modbus-library/main/docs/ptdnc04/images/PTDNC04.webp) | **PTDNC04** | Four-channel PT100/PT1000 reader with temperature and resistance per channel, selectable 0.1 °C or 0.01 °C resolution, timeout and absolute corrections. |
+| [![PTA9B01 module](https://raw.githubusercontent.com/sergeyastakhov/eletechsup-modbus-library/main/docs/images/pta9b01.webp)](https://raw.githubusercontent.com/sergeyastakhov/eletechsup-modbus-library/main/docs/pta9b01/images/PTA9B01.webp) | **PTA9B01** | Single-channel PT100 reader on the compact early register map; absolute corrections, no parity or answer-delay register, reset through the speed register. |
+| [![PTA9B01 clone modules](https://raw.githubusercontent.com/sergeyastakhov/eletechsup-modbus-library/main/docs/images/pta9b01-clone.webp)](https://raw.githubusercontent.com/sergeyastakhov/eletechsup-modbus-library/main/docs/pta9b01/images/PTA9B01-clone.webp) | **PTA9B01 clone** | The unmarked clone of PTA9B01: same register map, speed code 5 means 115200, offset corrections and no software reset. |
 
 ### PWM outputs
 
 | Photo | Family | What it is |
 |---|---|---|
-| ![PWM8A04 modules](https://raw.githubusercontent.com/sergeyastakhov/eletechsup-modbus-library/main/docs/images/pwm8a04.webp) | **PWM8A04** | Three PWM outputs, each with its own frequency (up to 20 kHz) and duty cycle (up to 100 %). Setpoints do not survive a power cycle; RS485 builds are supported. |
+| [![PWM8A04 modules](https://raw.githubusercontent.com/sergeyastakhov/eletechsup-modbus-library/main/docs/images/pwm8a04.webp)](https://raw.githubusercontent.com/sergeyastakhov/eletechsup-modbus-library/main/docs/pwm8a04/images/pwm8a04-variants.png) | **PWM8A04** | Three PWM outputs, each with its own frequency (up to 20 kHz) and duty cycle (up to 100 %). Setpoints do not survive a power cycle; RS485 builds are supported. |
 
 ## Installation
 

@@ -7,12 +7,14 @@ from types import MappingProxyType
 import pytest
 from support import build_without_settings, synthetic_family, synthetic_profile
 
+import eletechsup_modbus_library as library
 from eletechsup_modbus_library import (
-    BAUDRATES,
+    BAUDRATE_BY_CODE,
     FAMILY_R4D7G04,
     PROFILES,
     Blocks,
     CorrectionKind,
+    DeviceFamily,
     UnknownFamilyError,
     UnknownModelError,
     build_registry,
@@ -41,6 +43,9 @@ MODELS = [
     "10IOA04",
     "10IOA08",
     "10IOA12",
+    "25IOA08",
+    "25IOB16",
+    "25IOC32",
     "N43VD04 10 V",
     "N43VD04 20 V",
     "N43VD04 5 V",
@@ -73,6 +78,7 @@ def test_builtin_registry_holds_all_families() -> None:
     assert sorted(PROFILES) == MODELS
     assert families() == (
         "10ioaxx",
+        "25io",
         "n43vd04",
         "n4aia",
         "n4via02",
@@ -112,7 +118,7 @@ def test_family_lookup_works_before_a_model() -> None:
     family = family_for("10ioaxx")
 
     assert family is PROFILES["10IOA04"].family
-    assert family.baudrates == tuple(sorted(BAUDRATES.values()))
+    assert family.baudrates == tuple(sorted(BAUDRATE_BY_CODE.values()))
     assert (family.min_address, family.max_address) == (1, 63)
 
 
@@ -449,7 +455,7 @@ def test_build_decides_which_blocks_exist(mock_modbus_unit) -> None:
 
 def test_a_family_supports_every_standard_rate_by_default() -> None:
     """A family that says nothing accepts the whole code table."""
-    assert family_for("10ioaxx").baudrates == tuple(BAUDRATES.values())
+    assert family_for("10ioaxx").baudrates == tuple(BAUDRATE_BY_CODE.values())
 
 
 def test_a_family_can_narrow_its_rate_set() -> None:
@@ -587,3 +593,47 @@ def test_zero_product_id_is_rejected() -> None:
     """Zero means the register did not answer, so it is not a model."""
     with pytest.raises(ValueError, match="did not answer"):
         synthetic_profile(product_ids=(0,))
+
+
+def test_the_delay_limit_is_required() -> None:
+    """A family has no sensible default limit, so the field has no default."""
+    with pytest.raises(TypeError):
+        DeviceFamily(  # type: ignore[call-arg]
+            key="no-limit",
+            name="NO LIMIT",
+            build=build_10ioaxx,
+            min_address=1,
+            max_address=63,
+        )
+
+
+@pytest.mark.parametrize(
+    ("key", "step_ms", "limit"),
+    [
+        ("10ioaxx", 1, 1000),
+        ("25io", 1, 255),
+        ("n43vd04", 40, 25),
+        ("n4aia", 40, 25),
+        ("n4via02", 1, 1000),
+        ("pt21a01", 1, 1000),
+        ("pta9b01", 1, 255),
+        ("pta9b01_clone", 1, 255),
+        ("ptdnc04", 1, 1000),
+        ("pwm8a04", 1, 1000),
+        ("r4d7g04", 40, 25),
+        ("ryr", 40, 25),
+    ],
+)
+def test_every_family_declares_its_own_delay_limit(key: str, step_ms: int, limit: int) -> None:
+    """The limit is the family's fact, not a shared constant."""
+    family = family_for(key)
+
+    assert (family.bus_delay_step_ms, family.max_return_time_steps) == (step_ms, limit)
+
+
+def test_the_removed_aliases_are_gone() -> None:
+    """The old shared limit and its millisecond alias are not part of the API."""
+    assert "MAX_RETURN_TIME_MS" not in library.__all__
+    assert "MAX_RETURN_TIME_STEPS" not in library.__all__
+    assert not hasattr(library, "MAX_RETURN_TIME_MS")
+    assert not hasattr(library, "MAX_RETURN_TIME_STEPS")

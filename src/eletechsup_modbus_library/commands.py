@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 from enum import StrEnum
+from typing import Final
 
-__all__ = ["DOControlCommand"]
+__all__ = ["COMMAND_REGISTER_CODES", "DOControlCommand"]
 
 
 class DOControlCommand(StrEnum):
@@ -28,3 +29,18 @@ class DOControlCommand(StrEnum):
     DELAY = "delay"
     ALL_ON = "all_on"
     ALL_OFF = "all_off"
+
+
+#: Wire codes shared by the families whose outputs are switched by a command
+#: register: RYR and the 25IO command set. A delayed command carries its seconds
+#: in the low byte, so ``DELAY`` is written as ``0x0600 | seconds``.
+COMMAND_REGISTER_CODES: Final[dict[DOControlCommand, int]] = {
+    DOControlCommand.ON: 0x0100,
+    DOControlCommand.OFF: 0x0200,
+    DOControlCommand.TOGGLE: 0x0300,
+    DOControlCommand.INTERLOCK: 0x0400,
+    DOControlCommand.MOMENTARY: 0x0500,
+    DOControlCommand.DELAY: 0x0600,
+    DOControlCommand.ALL_ON: 0x0700,
+    DOControlCommand.ALL_OFF: 0x0800,
+}

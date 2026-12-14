@@ -113,7 +113,14 @@ async def test_settings_read_in_one_request(mock_modbus_unit, device: Eletechsup
 
     await device.async_update(device.settings)
 
-    assert [(event.address, event.count) for event in mock_modbus_unit.read_events] == [(0x00F7, 9)]
+    # The first poll times three product reads to detect the firmware variant,
+    # then reads the whole settings window once.
+    assert [(event.address, event.count) for event in mock_modbus_unit.read_events] == [
+        (0x00F7, 1),
+        (0x00F7, 1),
+        (0x00F7, 1),
+        (0x00F7, 9),
+    ]
     settings = device.settings
     assert settings.product_id == 1004
     assert settings.auto_report_seconds == 0

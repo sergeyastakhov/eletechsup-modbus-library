@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Final
 
 from .errors import UnknownFamilyError, UnknownModelError
 from .families.family_10ioaxx import PROFILES as PROFILES_10IOAXX
+from .families.family_25io import PROFILES as PROFILES_25IO
 from .families.family_n4aia import PROFILES as PROFILES_N4AIA
 from .families.family_n4via02 import PROFILES as PROFILES_N4VIA02
 from .families.family_n43vd04 import PROFILES as PROFILES_N43VD04
@@ -48,6 +49,7 @@ def build_registry(profiles: Iterable[DeviceProfile]) -> Mapping[str, DeviceProf
 
 
 _BUILTIN_PROFILES: Final[tuple[DeviceProfile, ...]] = (
+    *PROFILES_25IO,
     *PROFILES_10IOAXX,
     *PROFILES_R4D7G04,
     *PROFILES_N4AIA,

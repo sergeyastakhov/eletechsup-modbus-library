@@ -25,35 +25,25 @@ from .channels import (
 )
 from .commands import DOControlCommand
 from .const import (
-    BAUDRATE_CODES,
-    BAUDRATES,
-    COIL_OUTPUT_START,
+    BAUDRATE_BY_CODE,
+    CODE_BY_BAUDRATE,
     DEFAULT_PARITY_CODES,
-    HOLDING_ADDRESS,
-    HOLDING_AUTO_REPORT,
-    HOLDING_BAUDRATE,
-    HOLDING_FACTORY_RESET,
-    HOLDING_INPUTS,
-    HOLDING_OUTPUTS,
-    HOLDING_PARITY,
-    HOLDING_PRODUCT_ID,
-    HOLDING_RELATION,
-    HOLDING_RETURN_TIME,
-    HOLDING_SETTINGS_COUNT,
-    HOLDING_SETTINGS_START,
+    INPUT_MASK_REGISTER,
     MANUFACTURER,
     MAX_AUTO_REPORT_SECONDS,
     MAX_MODBUS_ADDRESS,
-    MAX_RETURN_TIME_LIMIT,
-    MAX_RETURN_TIME_MS,
-    MAX_RETURN_TIME_STEPS,
+    MAX_RETURN_TIME_STEPS_LIMIT,
     MAX_UNIT_ID,
-    CorrectionKind,
+    OUTPUT_MASK_REGISTER,
+    OUTPUT_REGISTER_START,
+    SETTINGS_ADDRESS,
+    SETTINGS_BAUDRATE,
+    SETTINGS_FACTORY_RESET,
+    SETTINGS_PARITY,
+    SETTINGS_PRODUCT_ID,
+    SETTINGS_RETURN_TIME,
     Parity,
     RelationMode,
-    ResetStyle,
-    TemperatureResolution,
-    TemperatureUnit,
 )
 from .device import EletechsupDevice
 from .errors import (
@@ -69,6 +59,7 @@ from .errors import (
 )
 from .families import (
     FAMILY_10IOAXX,
+    FAMILY_25IO,
     FAMILY_N4AIA,
     FAMILY_N4VIA02,
     FAMILY_N43VD04,
@@ -81,6 +72,9 @@ from .families import (
     FAMILY_RYR,
     DeviceFamily,
 )
+from .families.base import CorrectionKind, ResetStyle
+from .families.family_pt21a01.const import TemperatureUnit
+from .families.family_ptdnc04.const import TemperatureResolution
 from .profiles import AnalogChannelSpec, DeviceProfile, PwmChannelSpec
 from .registry import (
     PROFILES,
@@ -95,14 +89,14 @@ from .registry import (
 )
 from .values import register_word
 
-__version__: Final = "0.15.0"
+__version__: Final = "0.16.0"
 
 __all__ = [
-    "BAUDRATES",
-    "BAUDRATE_CODES",
-    "COIL_OUTPUT_START",
+    "BAUDRATE_BY_CODE",
+    "CODE_BY_BAUDRATE",
     "DEFAULT_PARITY_CODES",
     "FAMILY_10IOAXX",
+    "FAMILY_25IO",
     "FAMILY_N4AIA",
     "FAMILY_N4VIA02",
     "FAMILY_N43VD04",
@@ -113,26 +107,21 @@ __all__ = [
     "FAMILY_PWM8A04",
     "FAMILY_R4D7G04",
     "FAMILY_RYR",
-    "HOLDING_ADDRESS",
-    "HOLDING_AUTO_REPORT",
-    "HOLDING_BAUDRATE",
-    "HOLDING_FACTORY_RESET",
-    "HOLDING_INPUTS",
-    "HOLDING_OUTPUTS",
-    "HOLDING_PARITY",
-    "HOLDING_PRODUCT_ID",
-    "HOLDING_RELATION",
-    "HOLDING_RETURN_TIME",
-    "HOLDING_SETTINGS_COUNT",
-    "HOLDING_SETTINGS_START",
+    "INPUT_MASK_REGISTER",
     "MANUFACTURER",
     "MAX_AUTO_REPORT_SECONDS",
     "MAX_MODBUS_ADDRESS",
-    "MAX_RETURN_TIME_LIMIT",
-    "MAX_RETURN_TIME_MS",
-    "MAX_RETURN_TIME_STEPS",
+    "MAX_RETURN_TIME_STEPS_LIMIT",
     "MAX_UNIT_ID",
+    "OUTPUT_MASK_REGISTER",
+    "OUTPUT_REGISTER_START",
     "PROFILES",
+    "SETTINGS_ADDRESS",
+    "SETTINGS_BAUDRATE",
+    "SETTINGS_FACTORY_RESET",
+    "SETTINGS_PARITY",
+    "SETTINGS_PRODUCT_ID",
+    "SETTINGS_RETURN_TIME",
     "AnalogBlock",
     "AnalogChannel",
     "AnalogChannelSpec",

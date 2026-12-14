@@ -5,16 +5,15 @@ from __future__ import annotations
 from typing import override
 
 from eletechsup_modbus_library.blocks import DigitalBlock
-from eletechsup_modbus_library.commands import DOControlCommand
-from eletechsup_modbus_library.const import COIL_OUTPUT_START
+from eletechsup_modbus_library.commands import COMMAND_REGISTER_CODES, DOControlCommand
+from eletechsup_modbus_library.const import OUTPUT_REGISTER_START
 from eletechsup_modbus_library.errors import (
     ChannelOutOfRangeError,
     UnsupportedOperationError,
     ValueOutOfRangeError,
 )
 
-from .commands import COMMAND_CODES
-from .constants import RYR_MAX_DELAY_SECONDS
+from .const import RYR_MAX_DELAY_SECONDS
 
 __all__ = ["RyrDigitalBlock"]
 
@@ -43,7 +42,7 @@ class RyrDigitalBlock(DigitalBlock):
         if not 0 <= channel < self._profile.digital_outputs:
             raise ChannelOutOfRangeError(channel, self._profile.digital_outputs)
         command = self._require_command(command)
-        code = COMMAND_CODES.get(command)
+        code = COMMAND_REGISTER_CODES.get(command)
         if code is None:
             raise UnsupportedOperationError(self._profile.model, f"command {command.value!r}")
         if command is DOControlCommand.DELAY:
@@ -56,7 +55,7 @@ class RyrDigitalBlock(DigitalBlock):
                 message = "delay_seconds is only valid with DELAY"
                 raise ValueError(message)
             value = code
-        await self._unit.write_register(COIL_OUTPUT_START + channel, value)
+        await self._unit.write_register(OUTPUT_REGISTER_START + channel, value)
 
     @staticmethod
     def _require_command(command: object) -> DOControlCommand:

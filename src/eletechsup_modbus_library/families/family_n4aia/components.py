@@ -6,9 +6,18 @@ from typing import Any
 
 from modbus_connection.model import Component, raw_register, repeating_group
 
-from eletechsup_modbus_library.const import MAX_AUTO_REPORT_SECONDS, MAX_MODBUS_ADDRESS
-
-WORD_MAX = 0xFFFF
+from eletechsup_modbus_library.const import (
+    MAX_AUTO_REPORT_SECONDS,
+    MAX_MODBUS_ADDRESS,
+    MAX_WORD,
+    SETTINGS_ADDRESS,
+    SETTINGS_BAUDRATE,
+    SETTINGS_FACTORY_RESET,
+    SETTINGS_PARITY,
+    SETTINGS_PRODUCT_ID,
+    SETTINGS_RETURN_TIME,
+)
+from eletechsup_modbus_library.values import register_word
 
 INPUT_START = 0x0000
 INPUT_END_08 = 0x0007
@@ -18,55 +27,35 @@ CORRECTION_START = 0x00C0
 CORRECTION_END_08 = 0x00C7
 CORRECTION_END_16 = 0x00CF
 CORRECTION_END_24 = 0x00D7
-HOLDING_AUTO_REPORT = 0x00F6
-HOLDING_PRODUCT_ID = 0x00F7
-HOLDING_FACTORY_RESET = 0x00FB
-HOLDING_RETURN_TIME = 0x00FC
-HOLDING_ADDRESS = 0x00FD
-HOLDING_BAUDRATE = 0x00FE
-HOLDING_PARITY = 0x00FF
-
-#: The family keeps the answer delay in 40 ms steps and the register keeps 0..25.
-MAX_RETURN_TIME_STEPS = 25
-
-
-def _word(value: Any, *, minimum: int, maximum: int) -> int:
-    """Coerce a register value, rejecting anything outside ``minimum..maximum``."""
-    if isinstance(value, bool) or not isinstance(value, int):
-        message = f"expected an integer register value, got {value!r}"
-        raise ValueError(message)
-    if not minimum <= value <= maximum:
-        message = f"value {value} is outside {minimum}..{maximum}"
-        raise ValueError(message)
-    return value
+AUTO_REPORT_REGISTER = 0x00F6
 
 
 def _auto_report(value: Any) -> int:
-    return _word(value, minimum=0, maximum=MAX_AUTO_REPORT_SECONDS)
+    return register_word(value, minimum=0, maximum=MAX_AUTO_REPORT_SECONDS)
 
 
 def _return_time(value: Any) -> int:
-    return _word(value, minimum=0, maximum=MAX_RETURN_TIME_STEPS)
+    return register_word(value, minimum=0, maximum=MAX_WORD)
 
 
 def _address(value: Any) -> int:
-    return _word(value, minimum=1, maximum=MAX_MODBUS_ADDRESS)
+    return register_word(value, minimum=1, maximum=MAX_MODBUS_ADDRESS)
 
 
 def _baudrate_code(value: Any) -> int:
-    return _word(value, minimum=0, maximum=7)
+    return register_word(value, minimum=0, maximum=7)
 
 
 def _parity_code(value: Any) -> int:
-    return _word(value, minimum=0, maximum=2)
+    return register_word(value, minimum=0, maximum=2)
 
 
 def _reset(value: Any) -> int:
-    return _word(value, minimum=0, maximum=0)
+    return register_word(value, minimum=0, maximum=0)
 
 
 def _correction(value: Any) -> int:
-    return _word(value, minimum=0, maximum=WORD_MAX)
+    return register_word(value, minimum=0, maximum=MAX_WORD)
 
 
 class N4AIAChannel(Component):
@@ -161,17 +150,17 @@ class N4AIASettings(Component):
     """The settings block, read as two documented windows."""
 
     register_ranges = (
-        (HOLDING_AUTO_REPORT, HOLDING_PRODUCT_ID),
-        (HOLDING_FACTORY_RESET, HOLDING_PARITY),
+        (AUTO_REPORT_REGISTER, SETTINGS_PRODUCT_ID),
+        (SETTINGS_FACTORY_RESET, SETTINGS_PARITY),
     )
 
-    auto_report = raw_register(HOLDING_AUTO_REPORT, writable=_auto_report)
-    product_id = raw_register(HOLDING_PRODUCT_ID)
-    factory_reset = raw_register(HOLDING_FACTORY_RESET, writable=_reset)
-    return_time = raw_register(HOLDING_RETURN_TIME, writable=_return_time)
-    address = raw_register(HOLDING_ADDRESS, writable=_address)
-    baudrate_code = raw_register(HOLDING_BAUDRATE, writable=_baudrate_code)
-    parity_code = raw_register(HOLDING_PARITY, writable=_parity_code)
+    auto_report = raw_register(AUTO_REPORT_REGISTER, writable=_auto_report)
+    product_id = raw_register(SETTINGS_PRODUCT_ID)
+    factory_reset = raw_register(SETTINGS_FACTORY_RESET, writable=_reset)
+    return_time = raw_register(SETTINGS_RETURN_TIME, writable=_return_time)
+    address = raw_register(SETTINGS_ADDRESS, writable=_address)
+    baudrate_code = raw_register(SETTINGS_BAUDRATE, writable=_baudrate_code)
+    parity_code = raw_register(SETTINGS_PARITY, writable=_parity_code)
 
 
 __all__ = [

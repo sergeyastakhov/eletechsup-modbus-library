@@ -5,15 +5,13 @@ from __future__ import annotations
 from types import MappingProxyType
 from typing import Final
 
-from eletechsup_modbus_library.const import ResetStyle
-from eletechsup_modbus_library.families.base import DeviceFamily
+from eletechsup_modbus_library.families.base import DeviceFamily, ResetStyle
 
-from .components import MAX_ADDRESS, MAX_RETURN_TIME_STEPS
+from .components import MAX_ADDRESS
+from .const import FAMILY_KEY, MAX_RETURN_TIME_STEPS, RETURN_TIME_STEP_MS
 from .layout import build
 
 __all__ = ["FAMILY_PWM8A04"]
-
-FAMILY_PWM8A04_KEY: Final = "pwm8a04"
 
 #: The PWM8A04 line: two FC03 blocks (frequencies and duty cycles), one settings
 #: window, an address that applies immediately, 1 ms delay steps and a reset by
@@ -21,7 +19,7 @@ FAMILY_PWM8A04_KEY: Final = "pwm8a04"
 #: even to 1, the reverse of the manual. The family has no Product ID and keeps no
 #: setpoints: frequency and duty cycle are lost when the power goes away.
 FAMILY_PWM8A04: Final = DeviceFamily(
-    key=FAMILY_PWM8A04_KEY,
+    key=FAMILY_KEY,
     name="PWM8A04",
     build=build,
     min_address=1,
@@ -40,7 +38,7 @@ FAMILY_PWM8A04: Final = DeviceFamily(
         }
     ),
     parity_codes=MappingProxyType({"N": 0, "E": 1, "O": 2}),
-    bus_delay_step_ms=1,
+    bus_delay_step_ms=RETURN_TIME_STEP_MS,
     max_return_time_steps=MAX_RETURN_TIME_STEPS,
     address_writable=True,
     address_applies_immediately=True,

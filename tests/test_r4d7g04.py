@@ -356,7 +356,7 @@ async def test_one_relay_is_written_as_a_coil(mock_modbus_unit, device: Eletechs
         ("auto_report_ai", 256),
         ("auto_report_di", 256),
         ("relation", 9),
-        ("return_time", 26),
+        ("return_time", 0x10000),
         ("address", 0),
         ("baudrate_code", 9),
         ("parity_code", 3),

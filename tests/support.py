@@ -4,9 +4,25 @@ from __future__ import annotations
 
 from typing import Any
 
-from eletechsup_modbus_library import Blocks, DeviceFamily, DeviceProfile, DigitalBlock
-from eletechsup_modbus_library.families.family_10ioaxx import build as build_10ioaxx
-from eletechsup_modbus_library.families.family_10ioaxx.components import IOAXXState
+from eletechsup_modbus_library import (
+    Blocks,
+    DeviceFamily,
+    DeviceProfile,
+    DigitalBlock,
+    SettingsBlock,
+)
+from eletechsup_modbus_library.families.family_10ioaxx.components import (
+    IOAXXSettings,
+    IOAXXState,
+)
+
+
+def build_synthetic(unit: object, profile: DeviceProfile) -> Blocks:
+    """Build a family with the generic blocks: masks and the base settings block."""
+    return Blocks(
+        digital=DigitalBlock(unit, profile, IOAXXState(unit)),
+        settings=SettingsBlock(unit, profile, IOAXXSettings(unit)),
+    )
 
 
 def synthetic_family(**overrides: Any) -> DeviceFamily:
@@ -18,9 +34,10 @@ def synthetic_family(**overrides: Any) -> DeviceFamily:
     base: dict[str, Any] = {
         "key": "synthetic",
         "name": "SYNTH",
-        "build": build_10ioaxx,
+        "build": build_synthetic,
         "min_address": 1,
         "max_address": 63,
+        "max_return_time_steps": 255,
     }
     return DeviceFamily(**{**base, **overrides})
 

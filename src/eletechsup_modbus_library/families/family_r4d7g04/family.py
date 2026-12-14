@@ -5,14 +5,12 @@ from __future__ import annotations
 from types import MappingProxyType
 from typing import Final
 
-from eletechsup_modbus_library.const import CorrectionKind, ResetStyle
-from eletechsup_modbus_library.families.base import DeviceFamily
+from eletechsup_modbus_library.families.base import CorrectionKind, DeviceFamily, ResetStyle
 
+from .const import FAMILY_KEY, MAX_RETURN_TIME_STEPS, RETURN_TIME_STEP_MS
 from .layout import build
 
 __all__ = ["FAMILY_R4D7G04"]
-
-FAMILY_R4D7G04_KEY: Final = "r4d7g04"
 
 
 #: The R4D7G04 line: mask registers, a writable address, a 40 ms return-time step,
@@ -22,14 +20,14 @@ FAMILY_R4D7G04_KEY: Final = "r4d7g04"
 #: documented ``FF 06 00 FB 00 00`` frame also works, but it reaches every module
 #: on the bus, so the address form is used instead.
 FAMILY_R4D7G04: Final = DeviceFamily(
-    key=FAMILY_R4D7G04_KEY,
+    key=FAMILY_KEY,
     name="R4D7G04",
     build=build,
     min_address=1,
     max_address=248,
     parity_codes=MappingProxyType({"N": 0, "E": 1, "O": 2}),
-    bus_delay_step_ms=40,
-    max_return_time_steps=25,
+    bus_delay_step_ms=RETURN_TIME_STEP_MS,
+    max_return_time_steps=MAX_RETURN_TIME_STEPS,
     address_writable=True,
     address_applies_immediately=True,
     has_product_id=False,

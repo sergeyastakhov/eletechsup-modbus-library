@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from eletechsup_modbus_library.blocks import AutoReportSettingsBlock
-from eletechsup_modbus_library.const import TemperatureResolution
+
+from .const import TemperatureResolution
 
 __all__ = ["PTDNC04SettingsBlock"]
 

@@ -120,7 +120,7 @@ async def test_set_relation_reports_ignored_write(
         pytest.param("set_auto_report", -1, id="auto-report-negative"),
         pytest.param("set_auto_report", 256, id="auto-report-above"),
         pytest.param("set_return_time", -1, id="return-time-negative"),
-        pytest.param("set_return_time", 256, id="return-time-above"),
+        pytest.param("set_return_time", 1001, id="return-time-above"),
     ],
 )
 async def test_value_ranges_are_checked_before_the_bus(

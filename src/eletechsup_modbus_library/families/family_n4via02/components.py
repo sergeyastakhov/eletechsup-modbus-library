@@ -6,9 +6,17 @@ from typing import Any
 
 from modbus_connection.model import Component, raw_register, repeating_group
 
-from eletechsup_modbus_library.const import MAX_AUTO_REPORT_SECONDS, MAX_MODBUS_ADDRESS
-
-WORD_MAX = 0xFFFF
+from eletechsup_modbus_library.const import (
+    MAX_AUTO_REPORT_SECONDS,
+    MAX_MODBUS_ADDRESS,
+    MAX_WORD,
+    SETTINGS_ADDRESS,
+    SETTINGS_BAUDRATE,
+    SETTINGS_FACTORY_RESET,
+    SETTINGS_PARITY,
+    SETTINGS_RETURN_TIME,
+)
+from eletechsup_modbus_library.values import register_word
 
 HOLDING_CURRENT_START = 0x0000
 HOLDING_VOLTAGE_START = 0x0020
@@ -16,57 +24,38 @@ HOLDING_CURRENT_CORRECTION_START = 0x0040
 HOLDING_VOLTAGE_CORRECTION_START = 0x0060
 HOLDING_SERVICE_START = 0x00A0
 HOLDING_SERVICE_END = 0x00A3
-HOLDING_AUTO_REPORT = 0x00FA
-HOLDING_FACTORY_RESET = 0x00FB
-HOLDING_RETURN_TIME = 0x00FC
-HOLDING_ADDRESS = 0x00FD
-HOLDING_BAUDRATE = 0x00FE
-HOLDING_PARITY = 0x00FF
-HOLDING_SETTINGS_START = HOLDING_AUTO_REPORT
-HOLDING_SETTINGS_END = HOLDING_PARITY
-
-#: The family keeps the answer delay in milliseconds, one step per millisecond.
-MAX_RETURN_TIME_MS = 1000
-
-
-def _word(value: Any, *, minimum: int, maximum: int) -> int:
-    """Coerce a register value, rejecting anything outside ``minimum..maximum``."""
-    if isinstance(value, bool) or not isinstance(value, int):
-        message = f"expected an integer register value, got {value!r}"
-        raise ValueError(message)
-    if not minimum <= value <= maximum:
-        message = f"value {value} is outside {minimum}..{maximum}"
-        raise ValueError(message)
-    return value
+AUTO_REPORT_REGISTER = 0x00FA
+WINDOW_START = AUTO_REPORT_REGISTER
+WINDOW_END = SETTINGS_PARITY
 
 
 def _auto_report(value: Any) -> int:
-    return _word(value, minimum=0, maximum=MAX_AUTO_REPORT_SECONDS)
+    return register_word(value, minimum=0, maximum=MAX_AUTO_REPORT_SECONDS)
 
 
 def _return_time(value: Any) -> int:
-    return _word(value, minimum=0, maximum=MAX_RETURN_TIME_MS)
+    return register_word(value, minimum=0, maximum=MAX_WORD)
 
 
 def _address(value: Any) -> int:
-    return _word(value, minimum=1, maximum=MAX_MODBUS_ADDRESS)
+    return register_word(value, minimum=1, maximum=MAX_MODBUS_ADDRESS)
 
 
 def _baudrate_code(value: Any) -> int:
-    return _word(value, minimum=0, maximum=7)
+    return register_word(value, minimum=0, maximum=7)
 
 
 def _parity_code(value: Any) -> int:
-    return _word(value, minimum=0, maximum=2)
+    return register_word(value, minimum=0, maximum=2)
 
 
 def _reset(value: Any) -> int:
-    return _word(value, minimum=0, maximum=0)
+    return register_word(value, minimum=0, maximum=0)
 
 
 def _correction(value: Any) -> int:
     """Accept any 16-bit word: protecting the channel is the caller's decision."""
-    return _word(value, minimum=0, maximum=WORD_MAX)
+    return register_word(value, minimum=0, maximum=MAX_WORD)
 
 
 class N4VIA02Measurements(Component):
@@ -114,14 +103,14 @@ class N4VIA02Service(Component):
 class N4VIA02Settings(Component):
     """The settings block 0x00FA-0x00FF, read as one request."""
 
-    register_ranges = ((HOLDING_SETTINGS_START, HOLDING_SETTINGS_END),)
+    register_ranges = ((WINDOW_START, WINDOW_END),)
 
-    auto_report = raw_register(HOLDING_AUTO_REPORT, writable=_auto_report)
-    factory_reset = raw_register(HOLDING_FACTORY_RESET, writable=_reset)
-    return_time = raw_register(HOLDING_RETURN_TIME, writable=_return_time)
-    address = raw_register(HOLDING_ADDRESS, writable=_address)
-    baudrate_code = raw_register(HOLDING_BAUDRATE, writable=_baudrate_code)
-    parity_code = raw_register(HOLDING_PARITY, writable=_parity_code)
+    auto_report = raw_register(AUTO_REPORT_REGISTER, writable=_auto_report)
+    factory_reset = raw_register(SETTINGS_FACTORY_RESET, writable=_reset)
+    return_time = raw_register(SETTINGS_RETURN_TIME, writable=_return_time)
+    address = raw_register(SETTINGS_ADDRESS, writable=_address)
+    baudrate_code = raw_register(SETTINGS_BAUDRATE, writable=_baudrate_code)
+    parity_code = raw_register(SETTINGS_PARITY, writable=_parity_code)
 
 
 __all__ = [

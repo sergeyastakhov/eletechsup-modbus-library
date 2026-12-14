@@ -1,5 +1,43 @@
 # Changelog
 
+## 0.16.0 - 2026-12-15
+
+The 25IO family: 8, 16 and 32 inputs and field outputs, with two command sets behind the M0 jumper.
+
+- `25io` family and three profiles: `25IOA08` (Product ID 2508), `25IOB16` (2516) and `25IOC32`
+  (2532). Address 1–63 by switches, Product ID in `0x00F7`.
+- `DualCommandSetDigitalBlock` probes `FC01` once and speaks the detected set: command registers
+  `0x0100`/`0x0200` with masks `0x0070`/`0x00C0`, or coils with masks `0x0080`/`0x0090`. The result is
+  exposed as `command_set` (`commands`/`coils`) for diagnostics, and `async_detect_command_set()`
+  probes again after the jumper changes.
+- A write is confirmed by reading the mask back; `send_command` maps the shared `DOControlCommand`
+  codes and is refused in the coil set before a frame.
+- Settings: auto-report, relation 0–5, factory reset `0x00FB = 0`, read-only DIP address, baud codes
+  0–7, parity 0/1/2 = none/even/odd, answer delay with a 1 ms step limited to 255 because the device
+  reads the register back as a byte.
+- `COMMAND_REGISTER_CODES` moved to the package root and is shared by RYR and 25IO.
+
+The constants module is tidied; the renamed names are not aliased.
+
+- `SETTINGS_*` names the service window, `OUTPUT_MASK_REGISTER` and `INPUT_MASK_REGISTER` name the
+  state masks, `OUTPUT_REGISTER_START` the output register, `BAUDRATE_BY_CODE` and `CODE_BY_BAUDRATE`
+  name the direction of each table, `MAX_WORD` and `WORD_SIGN_BIT` the word bounds.
+- Family keys, the temperature enums and `CorrectionKind`/`ResetStyle` moved into their family
+  packages; the public enums are still importable from the package root.
+- Every family declares its own answer-delay step and limit in its `const.py`; `DeviceFamily`
+  requires the limit. `MAX_RETURN_TIME_STEPS` and `MAX_RETURN_TIME_MS` are gone, and the family
+  components validate a word instead of duplicating the family limit.
+- The nine copies of `WORD_MAX` and the local `_word` helpers are replaced by `MAX_WORD` and
+  `values.register_word`.
+
+The 10IOAXX family supports both of its firmwares.
+
+- `IOAXXSettingsBlock` detects the firmware variant by timing three product reads: the fast firmware
+  answers in 12–23 ms, the slow one in 92–132 ms. Nothing is written; the result is exposed as
+  `firmware` (`fast`/`slow`) and `return_time_step_ms` for diagnostics.
+- The answer delay is always in milliseconds: 0–1000, with 1 ms steps on the fast firmware and 40 ms
+  steps on the slow one; `set_return_time` rounds to the step and returns the applied value.
+
 ## 0.15.0 - 2026-12-13
 
 The settings block is a class hierarchy. Breaking: `SettingsBlock.write` and `SettingsBlock.raw` are

@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from eletechsup_modbus_library.blocks import AutoReportSettingsBlock
-from eletechsup_modbus_library.const import TemperatureUnit
+
+from .const import TemperatureUnit
 
 __all__ = ["PT21A01SettingsBlock"]
 

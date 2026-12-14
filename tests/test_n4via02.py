@@ -407,6 +407,7 @@ def test_a_build_can_omit_the_settings_block(mock_modbus_unit) -> None:
         build=lambda unit, profile: replace(PROFILE.family.build(unit, profile), settings=None),
         min_address=1,
         max_address=254,
+        max_return_time_steps=1000,
         has_product_id=False,
         address_writable=True,
         address_applies_immediately=True,

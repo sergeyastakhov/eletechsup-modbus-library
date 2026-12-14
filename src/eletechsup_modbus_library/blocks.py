@@ -14,15 +14,15 @@ from modbus_connection.model import ComponentGroup
 
 from .channels import AnalogChannel, DigitalInput, DigitalOutput, PwmChannel
 from .const import (
-    BAUDRATE_CODES,
-    COIL_OUTPUT_START,
+    CODE_BY_BAUDRATE,
     FACTORY_RESET_VALUE,
-    HOLDING_FACTORY_RESET,
-    HOLDING_OUTPUTS,
     MAX_AUTO_REPORT_SECONDS,
+    MAX_WORD,
+    OUTPUT_MASK_REGISTER,
+    OUTPUT_REGISTER_START,
+    SETTINGS_FACTORY_RESET,
     Parity,
     RelationMode,
-    ResetStyle,
 )
 from .errors import (
     ChannelOutOfRangeError,
@@ -32,6 +32,7 @@ from .errors import (
     ValueNotStoredError,
     ValueOutOfRangeError,
 )
+from .families.base import ResetStyle
 from .values import register_word
 
 if TYPE_CHECKING:
@@ -67,7 +68,6 @@ _PARITY_BY_NAME: dict[str, Parity] = {
 _PARITY_NAME_BY_VALUE: dict[Parity, str] = {
     parity: name for name, parity in _PARITY_BY_NAME.items()
 }
-_WORD_MAX = 0xFFFF
 
 
 @runtime_checkable
@@ -213,7 +213,7 @@ class DigitalBlock(Block):
         """Switch one output with a single coil write."""
         if not 0 <= channel < self._profile.digital_outputs:
             raise ChannelOutOfRangeError(channel, self._profile.digital_outputs)
-        await self._unit.write_coil(COIL_OUTPUT_START + channel, on)
+        await self._unit.write_coil(OUTPUT_REGISTER_START + channel, on)
 
     async def set_outputs_mask(self, mask: int) -> None:
         """Write the whole output mask and verify it by reading the block back."""
@@ -225,11 +225,11 @@ class DigitalBlock(Block):
             raise ValueOutOfRangeError("outputs mask", mask, 0, maximum)
         if self._profile.digital_outputs > MAX_SINGLE_WORD_OUTPUTS:
             await self._unit.write_registers(
-                HOLDING_OUTPUTS,
-                [mask & _WORD_MAX, mask >> 16 & _WORD_MAX],
+                OUTPUT_MASK_REGISTER,
+                [mask & MAX_WORD, mask >> 16 & MAX_WORD],
             )
         else:
-            await self._unit.write_register(HOLDING_OUTPUTS, mask)
+            await self._unit.write_register(OUTPUT_MASK_REGISTER, mask)
         await self._group.async_update()
         stored = self.outputs_mask
         if stored != mask:
@@ -330,7 +330,7 @@ class AnalogBlock(Block):
             raise UnsupportedOperationError(self._profile.model, "analog correction")
         spec = self._profile.analog_inputs[channel]
         key = spec.correction_key or spec.key
-        register_word(value, minimum=0, maximum=_WORD_MAX)
+        register_word(value, minimum=0, maximum=MAX_WORD)
         component = self._corrections or self._measurements
         if isinstance(component, _ChannelWriter):
             await component.write_channel(channel, value)
@@ -477,11 +477,13 @@ class SettingsBlock(Block):
         name = self._parity_names.get(code)
         return _PARITY_BY_NAME.get(name) if name is not None else None
 
-    async def set_return_time(self, milliseconds: int) -> None:
-        """Set the answer delay, converting milliseconds into family steps."""
+    async def set_return_time(self, milliseconds: int) -> int:
+        """Set the answer delay and return the milliseconds the device keeps."""
         if not self._profile.family.has_return_time:
             raise UnsupportedOperationError(self._profile.model, "return time write")
-        await self._write("return_time", self._units_for_ms("return time", milliseconds))
+        units = self._units_for_ms("return time", milliseconds)
+        await self._write("return_time", units)
+        return units * self._profile.family.bus_delay_step_ms
 
     async def set_address(self, address: int) -> int:
         """Write the bus address and return it.
@@ -558,7 +560,7 @@ class SettingsBlock(Block):
             return
         if reset_unit is None:
             raise ResetUnitRequiredError(self._profile.model, family.reset_unit_id)
-        await reset_unit.write_register(HOLDING_FACTORY_RESET, FACTORY_RESET_VALUE)
+        await reset_unit.write_register(SETTINGS_FACTORY_RESET, FACTORY_RESET_VALUE)
 
     async def _write(
         self,
@@ -581,7 +583,7 @@ class SettingsBlock(Block):
     def _baudrate_codes(self) -> dict[int, int]:
         """The rate-to-code map of the family, or the common table."""
         codes = self._profile.family.baudrate_codes
-        return dict(codes) if codes is not None else BAUDRATE_CODES
+        return dict(codes) if codes is not None else CODE_BY_BAUDRATE
 
     @property
     def _parity_names(self) -> dict[int, str]:

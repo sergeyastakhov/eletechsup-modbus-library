@@ -6,9 +6,16 @@ from typing import Any
 
 from modbus_connection.model import Component, raw_register, repeating_group
 
-from eletechsup_modbus_library.const import MAX_AUTO_REPORT_SECONDS
-
-WORD_MAX = 0xFFFF
+from eletechsup_modbus_library.const import (
+    MAX_AUTO_REPORT_SECONDS,
+    MAX_WORD,
+    SETTINGS_ADDRESS,
+    SETTINGS_BAUDRATE,
+    SETTINGS_FACTORY_RESET,
+    SETTINGS_PARITY,
+    SETTINGS_RETURN_TIME,
+)
+from eletechsup_modbus_library.values import register_word
 
 HOLDING_TEMPERATURE_START = 0x0000
 HOLDING_RESISTANCE_START = 0x0020
@@ -18,62 +25,46 @@ HOLDING_TIMEOUT = 0x00F3
 HOLDING_RESERVED_F4 = 0x00F4
 HOLDING_RESOLUTION = 0x00F5
 HOLDING_RESERVED_F6 = 0x00F6
-HOLDING_AUTO_REPORT = 0x00FA
-HOLDING_FACTORY_RESET = 0x00FB
-HOLDING_RETURN_TIME = 0x00FC
-HOLDING_ADDRESS = 0x00FD
-HOLDING_BAUDRATE = 0x00FE
-HOLDING_PARITY = 0x00FF
-HOLDING_SETTINGS_START = HOLDING_TIMEOUT
-HOLDING_SETTINGS_END = HOLDING_PARITY
+AUTO_REPORT_REGISTER = 0x00FA
+WINDOW_START = HOLDING_TIMEOUT
+WINDOW_END = SETTINGS_PARITY
 CHANNELS = 4
 
 
-def _word(value: Any, *, minimum: int, maximum: int) -> int:
-    """Coerce a register value, rejecting anything outside ``minimum..maximum``."""
-    if isinstance(value, bool) or not isinstance(value, int):
-        message = f"expected an integer register value, got {value!r}"
-        raise ValueError(message)
-    if not minimum <= value <= maximum:
-        message = f"value {value} is outside {minimum}..{maximum}"
-        raise ValueError(message)
-    return value
-
-
 def _timeout(value: Any) -> int:
-    return _word(value, minimum=0, maximum=WORD_MAX)
+    return register_word(value, minimum=0, maximum=MAX_WORD)
 
 
 def _resolution(value: Any) -> int:
-    return _word(value, minimum=0, maximum=1)
+    return register_word(value, minimum=0, maximum=1)
 
 
 def _auto_report(value: Any) -> int:
-    return _word(value, minimum=0, maximum=MAX_AUTO_REPORT_SECONDS)
+    return register_word(value, minimum=0, maximum=MAX_AUTO_REPORT_SECONDS)
 
 
 def _reset(value: Any) -> int:
-    return _word(value, minimum=0, maximum=0)
+    return register_word(value, minimum=0, maximum=0)
 
 
 def _return_time(value: Any) -> int:
-    return _word(value, minimum=0, maximum=1000)
+    return register_word(value, minimum=0, maximum=1000)
 
 
 def _address(value: Any) -> int:
-    return _word(value, minimum=1, maximum=247)
+    return register_word(value, minimum=1, maximum=247)
 
 
 def _baudrate_code(value: Any) -> int:
-    return _word(value, minimum=0, maximum=8)
+    return register_word(value, minimum=0, maximum=8)
 
 
 def _parity_code(value: Any) -> int:
-    return _word(value, minimum=0, maximum=2)
+    return register_word(value, minimum=0, maximum=2)
 
 
 def _correction(value: Any) -> int:
-    return _word(value, minimum=0, maximum=WORD_MAX)
+    return register_word(value, minimum=0, maximum=MAX_WORD)
 
 
 class PTDNC04TemperatureChannel(Component):
@@ -153,18 +144,18 @@ class PTDNC04ReservedWord(Component):
 class PTDNC04Settings(Component):
     """The settings block 0x00F3-0x00FF, read as one request."""
 
-    register_ranges = ((HOLDING_SETTINGS_START, HOLDING_SETTINGS_END),)
+    register_ranges = ((WINDOW_START, WINDOW_END),)
 
     timeout = raw_register(HOLDING_TIMEOUT, writable=_timeout)
     reserved_f4 = raw_register(HOLDING_RESERVED_F4)
     resolution = raw_register(HOLDING_RESOLUTION, writable=_resolution)
     reserved = repeating_group(4, PTDNC04ReservedWord, stride=1)
-    auto_report = raw_register(HOLDING_AUTO_REPORT, writable=_auto_report)
-    factory_reset = raw_register(HOLDING_FACTORY_RESET, writable=_reset)
-    return_time = raw_register(HOLDING_RETURN_TIME, writable=_return_time)
-    address = raw_register(HOLDING_ADDRESS, writable=_address)
-    baudrate_code = raw_register(HOLDING_BAUDRATE, writable=_baudrate_code)
-    parity_code = raw_register(HOLDING_PARITY, writable=_parity_code)
+    auto_report = raw_register(AUTO_REPORT_REGISTER, writable=_auto_report)
+    factory_reset = raw_register(SETTINGS_FACTORY_RESET, writable=_reset)
+    return_time = raw_register(SETTINGS_RETURN_TIME, writable=_return_time)
+    address = raw_register(SETTINGS_ADDRESS, writable=_address)
+    baudrate_code = raw_register(SETTINGS_BAUDRATE, writable=_baudrate_code)
+    parity_code = raw_register(SETTINGS_PARITY, writable=_parity_code)
 
 
 __all__ = [

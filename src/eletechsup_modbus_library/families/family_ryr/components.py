@@ -7,16 +7,17 @@ from typing import Any
 from modbus_connection.model import Component, raw_register
 
 from eletechsup_modbus_library.const import (
-    HOLDING_ADDRESS,
-    HOLDING_BAUDRATE,
-    HOLDING_FACTORY_RESET,
-    HOLDING_OUTPUTS,
-    HOLDING_PARITY,
-    HOLDING_RETURN_TIME,
+    MAX_WORD,
+    OUTPUT_MASK_REGISTER,
+    SETTINGS_ADDRESS,
+    SETTINGS_BAUDRATE,
+    SETTINGS_FACTORY_RESET,
+    SETTINGS_PARITY,
+    SETTINGS_RETURN_TIME,
 )
+from eletechsup_modbus_library.values import register_word
 
-from .constants import (
-    RYR_MAX_RETURN_TIME_STEPS,
+from .const import (
     RYR_OUTPUTS_HIGH,
     RYR_SETTINGS_COUNT,
     RYR_SETTINGS_START,
@@ -25,43 +26,32 @@ from .constants import (
 __all__ = ["RYRSettings", "RYRState16", "RYRState32"]
 
 
-def _word(value: Any, *, minimum: int, maximum: int) -> int:
-    """Coerce a register value, rejecting anything outside ``minimum..maximum``."""
-    if isinstance(value, bool) or not isinstance(value, int):
-        message = f"expected an integer register value, got {value!r}"
-        raise ValueError(message)
-    if not minimum <= value <= maximum:
-        message = f"value {value} is outside {minimum}..{maximum}"
-        raise ValueError(message)
-    return value
-
-
 def _reset(value: Any) -> int:
-    return _word(value, minimum=0, maximum=0)
+    return register_word(value, minimum=0, maximum=0)
 
 
 def _return_time(value: Any) -> int:
-    return _word(value, minimum=0, maximum=RYR_MAX_RETURN_TIME_STEPS)
+    return register_word(value, minimum=0, maximum=MAX_WORD)
 
 
 def _parity_code(value: Any) -> int:
-    return _word(value, minimum=0, maximum=2)
+    return register_word(value, minimum=0, maximum=2)
 
 
 class RYRState16(Component):
     """The relay mask of a model with up to sixteen channels."""
 
-    register_ranges = ((HOLDING_OUTPUTS, HOLDING_OUTPUTS),)
+    register_ranges = ((OUTPUT_MASK_REGISTER, OUTPUT_MASK_REGISTER),)
 
-    outputs = raw_register(HOLDING_OUTPUTS)
+    outputs = raw_register(OUTPUT_MASK_REGISTER)
 
 
 class RYRState32(Component):
     """Both relay masks of a model with more than sixteen channels."""
 
-    register_ranges = ((HOLDING_OUTPUTS, RYR_OUTPUTS_HIGH),)
+    register_ranges = ((OUTPUT_MASK_REGISTER, RYR_OUTPUTS_HIGH),)
 
-    outputs = raw_register(HOLDING_OUTPUTS)
+    outputs = raw_register(OUTPUT_MASK_REGISTER)
     outputs_hi = raw_register(RYR_OUTPUTS_HIGH)
 
 
@@ -74,8 +64,8 @@ class RYRSettings(Component):
 
     register_ranges = ((RYR_SETTINGS_START, RYR_SETTINGS_START + RYR_SETTINGS_COUNT - 1),)
 
-    factory_reset = raw_register(HOLDING_FACTORY_RESET, writable=_reset)
-    return_time = raw_register(HOLDING_RETURN_TIME, writable=_return_time)
-    address = raw_register(HOLDING_ADDRESS)
-    baudrate_code = raw_register(HOLDING_BAUDRATE)
-    parity_code = raw_register(HOLDING_PARITY, writable=_parity_code)
+    factory_reset = raw_register(SETTINGS_FACTORY_RESET, writable=_reset)
+    return_time = raw_register(SETTINGS_RETURN_TIME, writable=_return_time)
+    address = raw_register(SETTINGS_ADDRESS)
+    baudrate_code = raw_register(SETTINGS_BAUDRATE)
+    parity_code = raw_register(SETTINGS_PARITY, writable=_parity_code)

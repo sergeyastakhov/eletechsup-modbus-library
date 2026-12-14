@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .const import SIGN_BIT, WORD_MODULUS
+from .const import WORD_MODULUS, WORD_SIGN_BIT
 from .families.base import DeviceFamily
 
 #: A duty cycle is a whole percentage, so no channel may exceed this limit.
@@ -39,7 +39,7 @@ class AnalogChannelSpec:
         the channel's resolution is a device setting rather than a profile
         constant; a channel without ``scale_values`` ignores it.
         """
-        word = raw - WORD_MODULUS if self.signed and raw >= SIGN_BIT else raw
+        word = raw - WORD_MODULUS if self.signed and raw >= WORD_SIGN_BIT else raw
         scale = self.scale
         if setting is not None and self.scale_values:
             scale = dict(self.scale_values).get(setting, self.scale)

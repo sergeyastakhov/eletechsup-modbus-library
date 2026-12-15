@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.18.0 - 2026-12-15
+
+The 25IO command sets now use the names from the official manual: **Default** (M0 open) and
+**M0 Shorted** (M0 closed).
+
+- `CommandSet.DEFAULT` and `CommandSet.M0_SHORTED` replace `COMMANDS` and `COILS`;
+  `command_set` returns `default` or `m0_shorted` instead of `commands` or `coils`. There are no
+  aliases: the old member names and values are removed.
+- `docs/25io/DEVICE-FACTS.md` names the modes **Default** and **M0 Shorted** and shows both jumper
+  positions with pictures from the official manual; the README describes the family the same way.
+
 ## 0.17.1 - 2026-12-15
 
 The README is now an overview of the library rather than a dump of every model and register map.

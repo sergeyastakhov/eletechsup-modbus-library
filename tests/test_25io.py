@@ -88,22 +88,22 @@ async def test_the_command_set_is_unknown_before_the_first_poll(command_set) -> 
 
 
 async def test_the_command_set_is_detected_by_a_refused_coil_read(command_set) -> None:
-    """An illegal function means the module speaks the command set."""
+    """An illegal function means the default set (M0 open)."""
     device = make_device(command_set)
 
     await device.digital.async_update()
 
-    assert device.digital.command_set == CommandSet.COMMANDS
-    assert device.digital.command_set == "commands"
+    assert device.digital.command_set == CommandSet.DEFAULT
+    assert device.digital.command_set == "default"
 
 
 async def test_the_coil_set_is_detected_by_an_answered_coil_read(mock_modbus_unit) -> None:
-    """An answer to the coil read means the module speaks the coil set."""
+    """An answer to the coil read means M0 shorted."""
     device = make_device(mock_modbus_unit)
 
     await device.digital.async_update()
 
-    assert device.digital.command_set == CommandSet.COILS
+    assert device.digital.command_set == CommandSet.M0_SHORTED
 
 
 async def test_a_silent_module_keeps_the_set_unknown(mock_modbus_unit) -> None:

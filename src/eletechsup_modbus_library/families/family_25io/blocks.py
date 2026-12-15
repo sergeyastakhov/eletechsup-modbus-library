@@ -2,8 +2,8 @@
 
 The set is chosen by the M0 jumper on the board and is not readable as a
 register, so the block probes the bus once: a device that answers a coil read
-has the coil set, a device that refuses it with "illegal function" has the
-command set. The probe result is cached and exposed as ``command_set``.
+is M0 shorted, a device that refuses it with "illegal function" is the default
+set. The probe result is cached and exposed as ``command_set``.
 """
 
 from __future__ import annotations
@@ -54,10 +54,10 @@ MAX_DELAY_SECONDS = 255
 
 
 class CommandSet(StrEnum):
-    """The command set of the module: command registers or coils."""
+    """The command set selected by the M0 jumper."""
 
-    COMMANDS = "commands"
-    COILS = "coils"
+    DEFAULT = "default"
+    M0_SHORTED = "m0_shorted"
 
 
 class IO25SettingsBlock(RelationSettingsBlock, AutoReportSettingsBlock):
@@ -80,16 +80,16 @@ class DualCommandSetDigitalBlock(DigitalBlock):
     async def async_detect_command_set(self) -> CommandSet:
         """Probe the bus and remember which set the module speaks.
 
-        A coil read answers only in the coil set; the command set refuses it with
-        the "illegal function" exception. Any other error means the module is not
-        reachable, and the caller has to see it instead of a guessed set.
+        A coil read answers only when M0 is shorted; the default set refuses it
+        with the "illegal function" exception. Any other error means the module
+        is not reachable, and the caller has to see it instead of a guessed set.
         """
         try:
             await self._unit.read_coils(OUTPUT_REGISTER_START, 1)
         except IllegalFunctionError:
-            command_set = CommandSet.COMMANDS
+            command_set = CommandSet.DEFAULT
         else:
-            command_set = CommandSet.COILS
+            command_set = CommandSet.M0_SHORTED
         self._apply_command_set(command_set)
         return command_set
 
@@ -99,7 +99,7 @@ class DualCommandSetDigitalBlock(DigitalBlock):
             return
         state = (
             CommandSetState(self._unit)
-            if command_set is CommandSet.COMMANDS
+            if command_set is CommandSet.DEFAULT
             else CoilSetState(self._unit)
         )
         self._state = state
@@ -125,7 +125,7 @@ class DualCommandSetDigitalBlock(DigitalBlock):
         if not 0 <= channel < self._profile.digital_outputs:
             raise ChannelOutOfRangeError(channel, self._profile.digital_outputs)
         command_set = await self._require_command_set()
-        if command_set is CommandSet.COILS:
+        if command_set is CommandSet.M0_SHORTED:
             await super().write_output(channel, on=on)
             return
         await self._unit.write_register(
@@ -152,7 +152,7 @@ class DualCommandSetDigitalBlock(DigitalBlock):
         if not 0 <= mask <= maximum:
             raise ValueOutOfRangeError("outputs mask", mask, 0, maximum)
         command_set = await self._require_command_set()
-        if command_set is CommandSet.COMMANDS:
+        if command_set is CommandSet.DEFAULT:
             words = [
                 COMMAND_SET_OPEN if mask >> channel & 1 else COMMAND_SET_CLOSE
                 for channel in range(self._profile.digital_outputs)
@@ -182,7 +182,7 @@ class DualCommandSetDigitalBlock(DigitalBlock):
         if not 0 <= channel < self._profile.digital_outputs:
             raise ChannelOutOfRangeError(channel, self._profile.digital_outputs)
         command_set = await self._require_command_set()
-        if command_set is CommandSet.COILS:
+        if command_set is CommandSet.M0_SHORTED:
             raise UnsupportedOperationError(self._profile.model, "digital output command")
         command = self._require_command(command)
         code = COMMAND_REGISTER_CODES.get(command)
@@ -211,7 +211,7 @@ class DualCommandSetDigitalBlock(DigitalBlock):
                 COMMAND_SET_INPUT_REGS,
                 (COMMAND_SET_INPUTS, COMMAND_SET_INPUTS + 1),
             )
-            if command_set is CommandSet.COMMANDS
+            if command_set is CommandSet.DEFAULT
             else (
                 (COIL_SET_OUTPUTS, COIL_SET_OUTPUTS + 1),
                 (COIL_SET_INPUTS, COIL_SET_INPUTS + 1),

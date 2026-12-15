@@ -90,7 +90,7 @@ from .registry import (
 )
 from .values import register_word
 
-__version__: Final = "0.17.1"
+__version__: Final = "0.18.0"
 
 __all__ = [
     "BAUDRATE_BY_CODE",

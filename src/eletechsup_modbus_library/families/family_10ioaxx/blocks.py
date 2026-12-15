@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import contextlib
 from typing import TYPE_CHECKING, override
+
+from modbus_connection import ModbusProtocolError
 
 from eletechsup_modbus_library.blocks import (
     AutoReportSettingsBlock,
@@ -91,7 +94,11 @@ class IOAXXSettingsBlock(RelationSettingsBlock, AutoReportSettingsBlock):
         if original <= SLOW_MAX_RETURN_TIME_STEPS:
             probe = FIRMWARE_PROBE_RETURN_TIME
             try:
-                await self._unit.write_register(SETTINGS_RETURN_TIME, probe)
+                # The slow firmware answers the write with 0. The transport
+                # rejects that echo mismatch, but the register has changed;
+                # the readback below decides.
+                with contextlib.suppress(ModbusProtocolError):
+                    await self._unit.write_register(SETTINGS_RETURN_TIME, probe)
                 words = await self._unit.read_holding_registers(SETTINGS_RETURN_TIME, 1)
                 stored = words[0]
                 if stored == 0:

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.18.2 - 2026-12-15
+
+The slow 10IOAXX firmware is detected again: it answers the probe write with echo 0, which the
+transport rejects as a protocol error.
+
+- `async_detect_firmware` catches `ModbusProtocolError` from `write_register(0x00FC, 26)` and
+  decides from the readback of `0x00FC` instead: 26 is fast, 0 is slow, anything else raises
+  `ValueNotStoredError`. The original value is still restored and verified in `finally`.
+- Other transport errors are not swallowed; a timeout while probing is propagated after the
+  original value is restored.
+
 ## 0.18.1 - 2026-12-15
 
 10IOAXX firmware detection no longer depends on response time.

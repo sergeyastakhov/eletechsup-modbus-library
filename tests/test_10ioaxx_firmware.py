@@ -6,7 +6,7 @@ import asyncio
 from typing import TYPE_CHECKING
 
 import pytest
-from modbus_connection import ModbusTimeoutError
+from modbus_connection import ModbusProtocolError, ModbusTimeoutError
 
 from eletechsup_modbus_library import (
     EletechsupDevice,
@@ -37,6 +37,7 @@ def slow_on_probe(unit: MockModbusUnit) -> MockModbusUnit:
         await original(address, value)
         if address == RETURN_TIME and value == PROBE:
             unit.holding[RETURN_TIME] = 0
+            raise ModbusProtocolError("Expected response to match request")
 
     unit.write_register = write  # type: ignore[method-assign]
     return unit
@@ -174,6 +175,26 @@ async def test_a_failed_first_read_writes_nothing(mock_modbus_unit, writes) -> N
 
     assert writes == []
     assert mock_modbus_unit.holding.get(RETURN_TIME) is None
+
+
+async def test_a_write_timeout_still_restores_the_original_value(mock_modbus_unit, writes) -> None:
+    """A transport error while probing does not leave the device at the probe value."""
+    mock_modbus_unit.holding[RETURN_TIME] = 10
+    original = mock_modbus_unit.write_register
+
+    async def write(address: int, value: int) -> None:
+        if address == RETURN_TIME and value == PROBE:
+            raise ModbusTimeoutError("probe write timed out")
+        await original(address, value)
+
+    mock_modbus_unit.write_register = write  # type: ignore[method-assign]
+    settings = make_device(mock_modbus_unit).settings
+
+    with pytest.raises(ModbusTimeoutError):
+        await settings.async_detect_firmware()
+
+    assert mock_modbus_unit.holding[RETURN_TIME] == 10
+    assert [(event.address, event.values) for event in writes] == [(RETURN_TIME, [10])]
 
 
 @pytest.mark.parametrize(

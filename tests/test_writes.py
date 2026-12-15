@@ -92,6 +92,8 @@ async def test_set_relation_writes_and_verifies(
     mock_modbus_unit, device: EletechsupDevice, writes: list
 ) -> None:
     """Writing the relation mode is followed by a read-back."""
+    await device.settings.async_update()
+    writes.clear()
     await device.settings.set_relation(RelationMode.INTERLOCKING)
 
     assert [(event.address, event.values) for event in writes] == [(0x00FA, [2])]
@@ -103,6 +105,7 @@ async def test_set_relation_reports_ignored_write(
     mock_modbus_unit, device: EletechsupDevice
 ) -> None:
     """A device that acknowledges but keeps the old value is reported, not trusted."""
+    await device.settings.async_update()
 
     def keep_old(event) -> None:
         mock_modbus_unit.holding[event.address] = 0
@@ -134,6 +137,8 @@ async def test_value_ranges_are_checked_before_the_bus(
 
 async def test_set_auto_report_and_return_time(device: EletechsupDevice, writes: list) -> None:
     """Both settings are written and read back."""
+    await device.settings.async_update()
+    writes.clear()
     await device.settings.set_auto_report(30)
     await device.settings.set_return_time(12)
 
@@ -191,6 +196,8 @@ async def test_link_settings_are_written_and_verified(
     mock_modbus_unit, device: EletechsupDevice, writes: list
 ) -> None:
     """Baud rate and parity are written, then the block is read back."""
+    await device.settings.async_update()
+    writes.clear()
     await device.settings.set_link(baudrate=19200, parity=Parity.EVEN)
 
     assert [(event.address, event.values) for event in writes] == [(0x00FE, [4]), (0x00FF, [2])]
@@ -203,6 +210,7 @@ async def test_link_settings_report_ignored_write(
     mock_modbus_unit, device: EletechsupDevice
 ) -> None:
     """A device that keeps its old baud rate is reported."""
+    await device.settings.async_update()
 
     def keep_old(event) -> None:
         mock_modbus_unit.holding[event.address] = 3

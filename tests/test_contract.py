@@ -172,6 +172,7 @@ async def test_link_settings_write_only_baudrate(
     mock_modbus_unit, device: EletechsupDevice
 ) -> None:
     """Passing one value writes one register and leaves parity alone."""
+    await device.settings.async_update()
     writes = []
     mock_modbus_unit.on_write(writes.append)
 

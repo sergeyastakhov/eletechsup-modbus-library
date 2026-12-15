@@ -18,10 +18,9 @@ MAX_RETURN_TIME_STEPS: Final = 1000
 SLOW_RETURN_TIME_STEP_MS: Final = 40
 SLOW_MAX_RETURN_TIME_STEPS: Final = 25
 
-#: A product read slower than this many milliseconds means the slow firmware.
-#: Through the Home Assistant transport the fast firmware measures 45-62 ms and
-#: the slow one 122-169 ms, so the threshold sits between them with margin.
-SLOW_RESPONSE_MS: Final = 90
+#: Writing this many steps separates the firmwares: the fast one keeps 26, the
+#: slow one clears the register to 0. A value above the slow limit is already fast.
+FIRMWARE_PROBE_RETURN_TIME: Final = 26
 
 #: Both firmwares stop at the same delay in milliseconds: 25 * 40 = 1000 * 1.
 MAX_RETURN_TIME_MS: Final = 1000

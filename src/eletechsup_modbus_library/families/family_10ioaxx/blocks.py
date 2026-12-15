@@ -2,26 +2,25 @@
 
 from __future__ import annotations
 
-import asyncio
-import time
-from typing import TYPE_CHECKING, Final, override
+from typing import TYPE_CHECKING, override
 
 from eletechsup_modbus_library.blocks import (
     AutoReportSettingsBlock,
     RelationSettingsBlock,
 )
-from eletechsup_modbus_library.const import SETTINGS_PRODUCT_ID
+from eletechsup_modbus_library.const import SETTINGS_RETURN_TIME
 from eletechsup_modbus_library.errors import (
     UnsupportedOperationError,
+    ValueNotStoredError,
     ValueOutOfRangeError,
 )
 
 from .const import (
+    FIRMWARE_PROBE_RETURN_TIME,
     MAX_RETURN_TIME_MS,
     MAX_RETURN_TIME_STEPS,
     RETURN_TIME_STEP_MS,
     SLOW_MAX_RETURN_TIME_STEPS,
-    SLOW_RESPONSE_MS,
     SLOW_RETURN_TIME_STEP_MS,
 )
 
@@ -33,22 +32,16 @@ if TYPE_CHECKING:
 
 __all__ = ["IOAXXSettingsBlock"]
 
-#: How many timed reads the firmware detection takes.
-DETECTION_READS: Final = 3
-
-#: A pause between the detection reads: back-to-back frames make the transport
-#: retry and add tens of milliseconds, which would hide the fast firmware.
-DETECTION_PAUSE_S: Final = 0.01
-
 
 class IOAXXSettingsBlock(RelationSettingsBlock, AutoReportSettingsBlock):
     """The settings of a 10IOAXX: relation, reporting and the firmware variant.
 
     Two firmwares share the register map. The fast one counts the answer delay
     in 1 ms steps up to 1000; the slow one in 40 ms steps up to 25, and any
-    larger value clears the register. They answer a product read in about 16 ms
-    and 116 ms, so the variant is detected by timing, without writing to the
-    device. Both stop at 1000 ms, so the delay API is always in milliseconds.
+    larger value clears the register. The variant is detected from how 0x00FC
+    behaves: a value already above 25 is fast, otherwise writing 26 leaves 26
+    on the fast firmware and 0 on the slow one. The original value is restored.
+    Both stop at 1000 ms, so the delay API is always in milliseconds.
     """
 
     def __init__(
@@ -84,25 +77,33 @@ class IOAXXSettingsBlock(RelationSettingsBlock, AutoReportSettingsBlock):
         return self._max_steps * self._step_ms
 
     async def async_detect_firmware(self) -> str:
-        """Time three product reads and remember which firmware answered.
+        """Determine the firmware from how the answer-delay register behaves.
 
-        The slow firmware answers in 92-169 ms and the fast one in 12-62 ms
-        (the upper ends include the transport overhead), so the median of three
-        reads separates them with a margin. The pause before each read is longer
-        than the configured message spacing, so the transport's own pacing wait
-        does not land inside the measured interval and make a fast module look
-        slow. Nothing is written: the detection must not change a setting of
-        the device.
+        The slow firmware accepts only 0..25 steps and writing 26 clears the
+        register; the fast firmware keeps 26. A value already above 25 can only
+        be the fast firmware, so it needs no write. Otherwise the original value
+        is read, 26 is written and the result is checked; the original value is
+        restored and read back in any case. Response timing is never used.
         """
-        spacing_s = (self.message_spacing_ms or 0) / 1000
-        samples: list[float] = []
-        for _ in range(DETECTION_READS):
-            await asyncio.sleep(spacing_s + DETECTION_PAUSE_S)
-            started = time.monotonic()
-            await self._unit.read_holding_registers(SETTINGS_PRODUCT_ID, 1)
-            samples.append((time.monotonic() - started) * 1000)
-        median = sorted(samples)[len(samples) // 2]
-        slow = median > SLOW_RESPONSE_MS
+        words = await self._unit.read_holding_registers(SETTINGS_RETURN_TIME, 1)
+        original = words[0]
+        slow = False
+        if original <= SLOW_MAX_RETURN_TIME_STEPS:
+            probe = FIRMWARE_PROBE_RETURN_TIME
+            try:
+                await self._unit.write_register(SETTINGS_RETURN_TIME, probe)
+                words = await self._unit.read_holding_registers(SETTINGS_RETURN_TIME, 1)
+                stored = words[0]
+                if stored == 0:
+                    slow = True
+                elif stored != probe:
+                    raise ValueNotStoredError("return time probe", probe, stored)
+            finally:
+                await self._unit.write_register(SETTINGS_RETURN_TIME, original)
+                words = await self._unit.read_holding_registers(SETTINGS_RETURN_TIME, 1)
+                restored = words[0]
+                if restored != original:
+                    raise ValueNotStoredError("return time", original, restored)
         self._firmware = "slow" if slow else "fast"
         self._step_ms = SLOW_RETURN_TIME_STEP_MS if slow else RETURN_TIME_STEP_MS
         self._max_steps = SLOW_MAX_RETURN_TIME_STEPS if slow else MAX_RETURN_TIME_STEPS
@@ -135,9 +136,9 @@ class IOAXXSettingsBlock(RelationSettingsBlock, AutoReportSettingsBlock):
         """
         if not self._profile.family.has_return_time:
             raise UnsupportedOperationError(self._profile.model, "return time write")
-        await self._ensure_firmware()
         if not 0 <= milliseconds <= MAX_RETURN_TIME_MS:
             raise ValueOutOfRangeError("return time", milliseconds, 0, MAX_RETURN_TIME_MS)
+        await self._ensure_firmware()
         steps = (2 * milliseconds + self._step_ms - 1) // (2 * self._step_ms)
         steps = min(steps, self._max_steps)
         await self._write("return_time", steps)

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.18.1 - 2026-12-15
+
+10IOAXX firmware detection no longer depends on response time.
+
+- The variant is read from the behaviour of the answer-delay register `0x00FC`: a value above 25
+  is already the fast firmware; otherwise writing 26 reads back 26 on the fast firmware and 0 on
+  the slow one. The original value is restored and verified by reading it back. A value other than
+  26 or 0 raises `ValueNotStoredError`; the restore still runs in `finally`.
+- This removes the median-of-three timing detection, including the timing constants and the
+  dependence on `message_spacing_ms`, master speed and bus traffic.
+
 ## 0.18.0 - 2026-12-15
 
 The 25IO command sets now use the names from the official manual: **Default** (M0 open) and

@@ -1,12 +1,12 @@
-"""The two 10IOAXX firmwares: detection by response time and the delay in milliseconds."""
+"""The two 10IOAXX firmwares: detection by the delay register and the delay in milliseconds."""
 
 from __future__ import annotations
 
 import asyncio
-import time
 from typing import TYPE_CHECKING
 
 import pytest
+from modbus_connection import ModbusTimeoutError
 
 from eletechsup_modbus_library import (
     EletechsupDevice,
@@ -15,51 +15,40 @@ from eletechsup_modbus_library import (
     require_profile,
 )
 from eletechsup_modbus_library.families.family_10ioaxx import IOAXXSettingsBlock
+from eletechsup_modbus_library.families.family_10ioaxx.const import FIRMWARE_PROBE_RETURN_TIME
 
 if TYPE_CHECKING:
     from modbus_connection.mock import MockModbusUnit
 
 RETURN_TIME = 0x00FC
-
-FAST_DELAY = 0.001
-SLOW_DELAY = 0.120
+PROBE = FIRMWARE_PROBE_RETURN_TIME
 
 
-def make_device(unit: MockModbusUnit) -> EletechsupDevice:
+def make_device(unit: MockModbusUnit, *, message_spacing_ms: int | None = None) -> EletechsupDevice:
     """Bind a 10IOA04 to the unit."""
-    return EletechsupDevice(unit, require_profile("10IOA04"))
+    return EletechsupDevice(unit, require_profile("10IOA04"), message_spacing_ms=message_spacing_ms)
 
 
-def timed(unit: MockModbusUnit, delays: list[float]) -> MockModbusUnit:
-    """Delay every holding read; the list is consumed per read, the last value repeats."""
-    original = unit.read_holding_registers
-    pending = list(delays)
+def slow_on_probe(unit: MockModbusUnit) -> MockModbusUnit:
+    """Make writing 26 clear the delay register, as the slow firmware does."""
+    original = unit.write_register
 
-    async def read(address: int, count: int) -> list[int]:
-        delay = pending.pop(0) if len(pending) > 1 else pending[0]
-        await asyncio.sleep(delay)
-        return await original(address, count)
+    async def write(address: int, value: int) -> None:
+        await original(address, value)
+        if address == RETURN_TIME and value == PROBE:
+            unit.holding[RETURN_TIME] = 0
 
-    unit.read_holding_registers = read  # type: ignore[method-assign]
+    unit.write_register = write  # type: ignore[method-assign]
     return unit
 
 
-def paced(unit: MockModbusUnit, response: float) -> MockModbusUnit:
-    """Delay reads by ``response`` and emulate the transport's message spacing."""
+def delayed_reads(unit: MockModbusUnit, delay: float) -> MockModbusUnit:
+    """Delay every holding read, as a slow master or a proxy would."""
     original = unit.read_holding_registers
-    last_finished = 0.0
 
     async def read(address: int, count: int) -> list[int]:
-        nonlocal last_finished
-        spacing = unit.message_spacing
-        wait = spacing - (time.monotonic() - last_finished)
-        if wait > 0:
-            await asyncio.sleep(wait)
-        await asyncio.sleep(response)
-        try:
-            return await original(address, count)
-        finally:
-            last_finished = time.monotonic()
+        await asyncio.sleep(delay)
+        return await original(address, count)
 
     unit.read_holding_registers = read  # type: ignore[method-assign]
     return unit
@@ -74,16 +63,16 @@ def writes(mock_modbus_unit):
 
 
 async def test_the_firmware_is_unknown_before_the_first_poll(mock_modbus_unit) -> None:
-    """Nothing is timed until the settings block is used."""
+    """Nothing is probed until the settings block is used."""
     settings = make_device(mock_modbus_unit).settings
 
     assert isinstance(settings, IOAXXSettingsBlock)
     assert settings.firmware is None
 
 
-async def test_a_fast_module_is_detected_by_its_response_time(mock_modbus_unit) -> None:
-    """A product read in about a millisecond means the fast firmware."""
-    timed(mock_modbus_unit, [FAST_DELAY])
+async def test_a_fast_module_is_detected_by_the_delay_register(mock_modbus_unit) -> None:
+    """Writing 26 stays 26 on the fast firmware and the original value is restored."""
+    mock_modbus_unit.holding[RETURN_TIME] = 0
     settings = make_device(mock_modbus_unit).settings
 
     await settings.async_update()
@@ -92,11 +81,25 @@ async def test_a_fast_module_is_detected_by_its_response_time(mock_modbus_unit) 
     assert settings.return_time_step_ms == 1
     assert settings.max_return_time_steps == 1000
     assert settings.max_return_time_ms == 1000
+    assert mock_modbus_unit.holding[RETURN_TIME] == 0
 
 
-async def test_a_slow_module_is_detected_by_its_response_time(mock_modbus_unit) -> None:
-    """A product read in tens of milliseconds means the slow firmware."""
-    timed(mock_modbus_unit, [SLOW_DELAY])
+async def test_a_fast_module_with_a_value_above_25_needs_no_write(mock_modbus_unit, writes) -> None:
+    """A value above the slow limit is already the fast firmware."""
+    mock_modbus_unit.holding[RETURN_TIME] = 100
+    settings = make_device(mock_modbus_unit).settings
+
+    await settings.async_detect_firmware()
+
+    assert settings.firmware == "fast"
+    assert mock_modbus_unit.holding[RETURN_TIME] == 100
+    assert writes == []
+
+
+async def test_a_slow_module_is_detected_by_the_probe(mock_modbus_unit) -> None:
+    """Writing 26 clears the delay register to 0 on the slow firmware."""
+    mock_modbus_unit.holding[RETURN_TIME] = 10
+    slow_on_probe(mock_modbus_unit)
     settings = make_device(mock_modbus_unit).settings
 
     await settings.async_update()
@@ -105,31 +108,89 @@ async def test_a_slow_module_is_detected_by_its_response_time(mock_modbus_unit) 
     assert settings.return_time_step_ms == 40
     assert settings.max_return_time_steps == 25
     assert settings.max_return_time_ms == 1000
+    assert mock_modbus_unit.holding[RETURN_TIME] == 10
 
 
-async def test_the_transport_overhead_does_not_hide_the_fast_firmware(mock_modbus_unit) -> None:
-    """Through the HA transport a fast module answers in about 46 ms, still below the threshold."""
-    timed(mock_modbus_unit, [0.046])
+async def test_the_probe_writes_only_26_and_the_original_value(mock_modbus_unit, writes) -> None:
+    """The fast probe writes 26 and restores the original value, nothing else."""
+    mock_modbus_unit.holding[RETURN_TIME] = 5
     settings = make_device(mock_modbus_unit).settings
 
-    await settings.async_update()
+    await settings.async_detect_firmware()
 
-    assert settings.firmware == "fast"
+    assert [(event.address, event.values) for event in writes] == [
+        (RETURN_TIME, [PROBE]),
+        (RETURN_TIME, [5]),
+    ]
+
+
+async def test_a_probe_value_other_than_26_or_0_is_an_error(mock_modbus_unit, writes) -> None:
+    """An unexpected answer is reported and the original value is restored first."""
+    mock_modbus_unit.holding[RETURN_TIME] = 10
+    original = mock_modbus_unit.write_register
+
+    async def write(address: int, value: int) -> None:
+        await original(address, value)
+        if address == RETURN_TIME and value == PROBE:
+            mock_modbus_unit.holding[RETURN_TIME] = 7
+
+    mock_modbus_unit.write_register = write  # type: ignore[method-assign]
+    settings = make_device(mock_modbus_unit).settings
+
+    with pytest.raises(ValueNotStoredError):
+        await settings.async_detect_firmware()
+
+    assert mock_modbus_unit.holding[RETURN_TIME] == 10
+    assert [(event.address, event.values) for event in writes] == [
+        (RETURN_TIME, [PROBE]),
+        (RETURN_TIME, [10]),
+    ]
+
+
+async def test_a_failed_restore_is_reported(mock_modbus_unit) -> None:
+    """A device that keeps another value after the probe raises instead of hiding it."""
+    mock_modbus_unit.holding[RETURN_TIME] = 10
+    original = mock_modbus_unit.write_register
+
+    async def write(address: int, value: int) -> None:
+        await original(address, value)
+        if address == RETURN_TIME and value in (PROBE, 10):
+            mock_modbus_unit.holding[RETURN_TIME] = 0
+
+    mock_modbus_unit.write_register = write  # type: ignore[method-assign]
+    settings = make_device(mock_modbus_unit).settings
+
+    with pytest.raises(ValueNotStoredError):
+        await settings.async_detect_firmware()
+
+
+async def test_a_failed_first_read_writes_nothing(mock_modbus_unit, writes) -> None:
+    """When the original value cannot be read, no probe write is made."""
+    mock_modbus_unit.fail_read(RETURN_TIME, ModbusTimeoutError())
+    settings = make_device(mock_modbus_unit).settings
+
+    with pytest.raises(ModbusTimeoutError):
+        await settings.async_detect_firmware()
+
+    assert writes == []
+    assert mock_modbus_unit.holding.get(RETURN_TIME) is None
 
 
 @pytest.mark.parametrize(
-    ("response", "expected"),
+    ("slow", "expected"),
     [
-        pytest.param(0.020, "fast", id="fast"),
-        pytest.param(0.120, "slow", id="slow"),
+        pytest.param(False, "fast", id="fast"),
+        pytest.param(True, "slow", id="slow"),
     ],
 )
-async def test_the_configured_spacing_does_not_hide_the_firmware(
-    mock_modbus_unit, response: float, expected: str
+async def test_the_configured_spacing_does_not_change_the_result(
+    mock_modbus_unit, writes, slow: bool, expected: str
 ) -> None:
-    """The transport's own pause must not land inside the measured response time."""
-    paced(mock_modbus_unit, response)
-    device = EletechsupDevice(mock_modbus_unit, require_profile("10IOA04"), message_spacing_ms=100)
+    """The pause between frames is not part of the detection."""
+    mock_modbus_unit.holding[RETURN_TIME] = 10
+    if slow:
+        slow_on_probe(mock_modbus_unit)
+    device = make_device(mock_modbus_unit, message_spacing_ms=100)
 
     await device.settings.async_update()
 
@@ -137,44 +198,35 @@ async def test_the_configured_spacing_does_not_hide_the_firmware(
     assert mock_modbus_unit.message_spacing == 0.1
 
 
-async def test_one_slow_read_does_not_change_the_variant(mock_modbus_unit) -> None:
-    """The median of three reads ignores a single slow answer."""
-    timed(mock_modbus_unit, [FAST_DELAY, FAST_DELAY, SLOW_DELAY])
-    settings = make_device(mock_modbus_unit).settings
+async def test_a_slow_transport_does_not_change_the_result(mock_modbus_unit) -> None:
+    """A slow master or proxy cannot make the fast firmware look slow."""
+    mock_modbus_unit.holding[RETURN_TIME] = 10
+    delayed_reads(mock_modbus_unit, 0.1)
 
+    settings = make_device(mock_modbus_unit).settings
     await settings.async_detect_firmware()
 
     assert settings.firmware == "fast"
 
 
-async def test_the_detection_writes_nothing(mock_modbus_unit, writes) -> None:
-    """The variant is measured, not written: no frame may change the device."""
-    timed(mock_modbus_unit, [FAST_DELAY])
-    settings = make_device(mock_modbus_unit).settings
-
-    await settings.async_detect_firmware()
-
-    assert writes == []
-
-
 async def test_the_delay_is_read_in_milliseconds(mock_modbus_unit) -> None:
     """The raw step count is multiplied by the step of the detected firmware."""
     mock_modbus_unit.holding[RETURN_TIME] = 10
-    timed(mock_modbus_unit, [FAST_DELAY])
     fast = make_device(mock_modbus_unit).settings
     await fast.async_update()
+    assert fast.firmware == "fast"
     assert fast.return_time_ms == 10
 
-    mock_modbus_unit.holding[RETURN_TIME] = 10
-    timed(mock_modbus_unit, [SLOW_DELAY])
+    slow_on_probe(mock_modbus_unit)
     slow = make_device(mock_modbus_unit).settings
     await slow.async_update()
+    assert slow.firmware == "slow"
     assert slow.return_time_ms == 400
 
 
 async def test_the_delay_is_written_on_the_fast_firmware(mock_modbus_unit) -> None:
     """50 ms is 50 steps on the fast firmware."""
-    timed(mock_modbus_unit, [FAST_DELAY])
+    mock_modbus_unit.holding[RETURN_TIME] = 0
     settings = make_device(mock_modbus_unit).settings
     await settings.async_update()
 
@@ -186,7 +238,8 @@ async def test_the_delay_is_written_on_the_fast_firmware(mock_modbus_unit) -> No
 
 async def test_the_delay_is_rounded_on_the_slow_firmware(mock_modbus_unit) -> None:
     """100 ms becomes two steps of 40 ms, and the method reports 80 ms."""
-    timed(mock_modbus_unit, [SLOW_DELAY])
+    mock_modbus_unit.holding[RETURN_TIME] = 0
+    slow_on_probe(mock_modbus_unit)
     settings = make_device(mock_modbus_unit).settings
     await settings.async_update()
 
@@ -198,7 +251,8 @@ async def test_the_delay_is_rounded_on_the_slow_firmware(mock_modbus_unit) -> No
 
 async def test_the_slow_firmware_accepts_its_full_limit(mock_modbus_unit) -> None:
     """1000 ms is 25 steps on the slow firmware and 1000 on the fast one."""
-    timed(mock_modbus_unit, [SLOW_DELAY])
+    mock_modbus_unit.holding[RETURN_TIME] = 0
+    slow_on_probe(mock_modbus_unit)
     settings = make_device(mock_modbus_unit).settings
     await settings.async_update()
 
@@ -210,7 +264,7 @@ async def test_the_slow_firmware_accepts_its_full_limit(mock_modbus_unit) -> Non
 
 async def test_a_delay_above_the_limit_is_refused(mock_modbus_unit, writes) -> None:
     """1040 ms is refused before a frame."""
-    timed(mock_modbus_unit, [FAST_DELAY])
+    mock_modbus_unit.holding[RETURN_TIME] = 0
     settings = make_device(mock_modbus_unit).settings
     await settings.async_update()
     writes.clear()
@@ -223,7 +277,7 @@ async def test_a_delay_above_the_limit_is_refused(mock_modbus_unit, writes) -> N
 
 async def test_a_step_that_was_not_stored_is_reported(mock_modbus_unit) -> None:
     """The verification compares the step count, not the milliseconds."""
-    timed(mock_modbus_unit, [FAST_DELAY])
+    mock_modbus_unit.holding[RETURN_TIME] = 0
     settings = make_device(mock_modbus_unit).settings
     await settings.async_update()
     original = mock_modbus_unit.write_register

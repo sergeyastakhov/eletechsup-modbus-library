@@ -21,6 +21,7 @@ from .const import (
     OUTPUT_MASK_REGISTER,
     OUTPUT_REGISTER_START,
     SETTINGS_FACTORY_RESET,
+    SETTINGS_RETURN_TIME,
     Parity,
     RelationMode,
 )
@@ -33,6 +34,7 @@ from .errors import (
     ValueOutOfRangeError,
 )
 from .families.base import ResetStyle
+from .settings import SettingSpec
 from .values import register_word
 
 if TYPE_CHECKING:
@@ -454,6 +456,79 @@ class SettingsBlock(Block):
         """Return one raw register of the block, or ``None`` when it has none."""
         return _field(self._component, field)
 
+    def _field_address(self, name: str) -> int | None:
+        """Return the register address of one declared setting field."""
+        field = self._component.declared_fields.get(name)
+        address = getattr(field, "address", None)
+        return address if isinstance(address, int) else None
+
+    def _return_time_spec(self) -> SettingSpec:
+        """Describe the answer delay using the family's step and limit."""
+        family = self._profile.family
+        return SettingSpec(
+            name="return_time",
+            address=SETTINGS_RETURN_TIME,
+            minimum=0.0,
+            maximum=float(family.bus_delay_step_ms * family.max_return_time_steps),
+            step=float(family.bus_delay_step_ms),
+            unit="ms",
+            raw_minimum=0,
+            raw_maximum=family.max_return_time_steps,
+            integer=True,
+        )
+
+    def _setting_spec(self, name: str) -> SettingSpec | None:
+        """Return the description of one numeric setting, when it exists."""
+        if name == "return_time":
+            if not self._profile.family.has_return_time or self._field_address(name) is None:
+                return None
+            return self._return_time_spec()
+        address = self._field_address(name)
+        if address is None:
+            return None
+        if name in ("auto_report", "auto_report_ai", "auto_report_di"):
+            return SettingSpec(
+                name=name,
+                address=address,
+                minimum=0.0,
+                maximum=float(MAX_AUTO_REPORT_SECONDS),
+                step=1.0,
+                unit="s",
+                raw_minimum=0,
+                raw_maximum=MAX_AUTO_REPORT_SECONDS,
+                integer=True,
+            )
+        if name == "timeout":
+            return SettingSpec(
+                name=name,
+                address=address,
+                minimum=0.0,
+                maximum=float(MAX_WORD),
+                step=1.0,
+                unit="s",
+                raw_minimum=0,
+                raw_maximum=MAX_WORD,
+                integer=True,
+            )
+        return None
+
+    def writable_fields(self) -> tuple[SettingSpec, ...]:
+        """Every numeric setting this block can write, in register order."""
+        names = ("auto_report", "auto_report_ai", "auto_report_di", "return_time", "timeout")
+        specs = tuple(spec for name in names if (spec := self._setting_spec(name)) is not None)
+        return tuple(sorted(specs, key=lambda spec: spec.address))
+
+    def _coerce_setting(self, name: str, value: int, label: str) -> int:
+        """Validate a numeric setting and translate its error to the public one."""
+        spec = self._setting_spec(name)
+        if spec is None:
+            raise UnsupportedOperationError(self._profile.model, label)
+        try:
+            expected = spec.coerce(value)
+        except ValueError as err:
+            raise ValueOutOfRangeError(label, value, int(spec.minimum), int(spec.maximum)) from err
+        return int(expected)
+
     @property
     def product_id(self) -> int | None:
         """The Product ID the device reports, if the family has the register."""
@@ -491,9 +566,13 @@ class SettingsBlock(Block):
         """Set the answer delay and return the milliseconds the device keeps."""
         if not self._profile.family.has_return_time:
             raise UnsupportedOperationError(self._profile.model, "return time write")
-        units = self._units_for_ms("return time", milliseconds)
+        spec = self._setting_spec("return_time")
+        if spec is None:
+            raise UnsupportedOperationError(self._profile.model, "return time write")
+        expected = self._coerce_setting("return_time", milliseconds, "return time")
+        units = round(expected / spec.step)
         await self._write("return_time", units)
-        return units * self._profile.family.bus_delay_step_ms
+        return int(expected)
 
     async def set_address(self, address: int) -> int:
         """Write the bus address and return it.
@@ -613,20 +692,6 @@ class SettingsBlock(Block):
             raise ValueOutOfRangeError("parity", int(parity), 0, 2)
         return code
 
-    def _units_for_ms(self, field: str, milliseconds: int) -> int:
-        """Convert a delay in milliseconds to register units of the family."""
-        family = self._profile.family
-        step = family.bus_delay_step_ms
-        limit = family.max_return_time_steps
-        if milliseconds < 0:
-            raise ValueOutOfRangeError(field, milliseconds, 0, limit * step)
-        if milliseconds % step:
-            message = f"{field} must be a multiple of {step} ms"
-            raise ValueError(message)
-        units = milliseconds // step
-        self._check_value(field, units, 0, limit)
-        return units
-
     @staticmethod
     def _check_value(field: str, value: int, minimum: int, maximum: int) -> None:
         if not minimum <= value <= maximum:
@@ -643,8 +708,8 @@ class AutoReportSettingsBlock(SettingsBlock):
 
     async def set_auto_report(self, seconds: int) -> None:
         """Set the single auto-report period and verify it."""
-        self._check_value("auto report", seconds, 0, MAX_AUTO_REPORT_SECONDS)
-        await self._write("auto_report", seconds)
+        expected = self._coerce_setting("auto_report", seconds, "auto report")
+        await self._write("auto_report", expected)
 
 
 class DualAutoReportSettingsBlock(AutoReportSettingsBlock):
@@ -662,13 +727,13 @@ class DualAutoReportSettingsBlock(AutoReportSettingsBlock):
 
     async def set_auto_report_ai(self, seconds: int) -> None:
         """Set the analog auto-report period and verify it."""
-        self._check_value("analog auto report", seconds, 0, MAX_AUTO_REPORT_SECONDS)
-        await self._write("auto_report_ai", seconds, operation="analog auto report")
+        expected = self._coerce_setting("auto_report_ai", seconds, "analog auto report")
+        await self._write("auto_report_ai", expected)
 
     async def set_auto_report_di(self, seconds: int) -> None:
         """Set the discrete auto-report period and verify it."""
-        self._check_value("discrete auto report", seconds, 0, MAX_AUTO_REPORT_SECONDS)
-        await self._write("auto_report_di", seconds, operation="discrete auto report")
+        expected = self._coerce_setting("auto_report_di", seconds, "discrete auto report")
+        await self._write("auto_report_di", expected)
 
 
 class RelationSettingsBlock(SettingsBlock):

@@ -8,8 +8,6 @@ from .const import TemperatureResolution
 
 __all__ = ["PTDNC04SettingsBlock"]
 
-_WORD_MAX = 0xFFFF
-
 
 def _require_resolution(resolution: object) -> TemperatureResolution:
     """Reject anything that is not a resolution, even if it is an int."""
@@ -45,5 +43,5 @@ class PTDNC04SettingsBlock(AutoReportSettingsBlock):
 
     async def set_timeout(self, seconds: int) -> None:
         """Set the restart timeout in seconds and verify it."""
-        self._check_value("timeout", seconds, 0, _WORD_MAX)
-        await self._write("timeout", seconds)
+        expected = self._coerce_setting("timeout", seconds, "timeout")
+        await self._write("timeout", expected)

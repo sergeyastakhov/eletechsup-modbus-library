@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.19.0 - 2026-12-22
+
+Numeric settings now have a public description that integrations can use to build entities.
+
+- `SettingSpec` describes a writable numeric setting: name, address, physical and register bounds,
+  step, unit, integer flag, `coerce()` and `matches()`.
+- `SettingsBlock.writable_fields()` returns the settings a block can write, in register order:
+  auto-report periods, answer delay and the PTDNC04 timeout where the family has them. The 10IOAXX
+  answer delay is built from the detected firmware, so its step and bounds follow the firmware.
+- The numeric setters validate through the same descriptions; they still raise
+  `ValueOutOfRangeError` before a frame and confirm writes by reading the block back.
+
 ## 0.18.2 - 2026-12-15
 
 The slow 10IOAXX firmware is detected again: it answers the probe write with echo 0, which the

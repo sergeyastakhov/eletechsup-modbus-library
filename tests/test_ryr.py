@@ -377,18 +377,18 @@ async def test_return_time_above_the_limit_is_rejected(mock_modbus_unit, writes:
     with pytest.raises(ValueOutOfRangeError) as error:
         await device.settings.set_return_time(1040)
 
-    assert (error.value.minimum, error.value.maximum) == (0, 25)
+    assert (error.value.minimum, error.value.maximum) == (0, 1000)
     assert writes == []
 
 
-async def test_return_time_must_be_a_multiple_of_the_step(mock_modbus_unit, writes: list) -> None:
-    """A delay the 40 ms register cannot express is refused before the frame."""
+async def test_return_time_is_snapped_to_the_step(mock_modbus_unit, writes: list) -> None:
+    """A delay is rounded down to the nearest 40 ms step before the frame."""
     device = make_device(mock_modbus_unit, "RYR416C")
 
-    with pytest.raises(ValueError, match="multiple of 40"):
-        await device.settings.set_return_time(210)
+    applied = await device.settings.set_return_time(210)
 
-    assert writes == []
+    assert applied == 200
+    assert [(event.address, event.values) for event in writes] == [(0x00FC, [5])]
 
 
 async def test_parity_is_written_and_verified(mock_modbus_unit, writes: list) -> None:

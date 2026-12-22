@@ -17,6 +17,7 @@ from eletechsup_modbus_library.errors import (
     ValueNotStoredError,
     ValueOutOfRangeError,
 )
+from eletechsup_modbus_library.settings import SettingSpec
 
 from .const import (
     FIRMWARE_PROBE_RETURN_TIME,
@@ -78,6 +79,20 @@ class IOAXXSettingsBlock(RelationSettingsBlock, AutoReportSettingsBlock):
     def max_return_time_ms(self) -> int:
         """The answer-delay limit in milliseconds: 1000 on both firmwares."""
         return self._max_steps * self._step_ms
+
+    def _return_time_spec(self) -> SettingSpec:
+        """Describe the answer delay with the detected firmware's step and limit."""
+        return SettingSpec(
+            name="return_time",
+            address=SETTINGS_RETURN_TIME,
+            minimum=0.0,
+            maximum=float(self._max_steps * self._step_ms),
+            step=float(self._step_ms),
+            unit="ms",
+            raw_minimum=0,
+            raw_maximum=self._max_steps,
+            integer=True,
+        )
 
     async def async_detect_firmware(self) -> str:
         """Determine the firmware from how the answer-delay register behaves.
@@ -146,7 +161,4 @@ class IOAXXSettingsBlock(RelationSettingsBlock, AutoReportSettingsBlock):
         if not 0 <= milliseconds <= MAX_RETURN_TIME_MS:
             raise ValueOutOfRangeError("return time", milliseconds, 0, MAX_RETURN_TIME_MS)
         await self._ensure_firmware()
-        steps = (2 * milliseconds + self._step_ms - 1) // (2 * self._step_ms)
-        steps = min(steps, self._max_steps)
-        await self._write("return_time", steps)
-        return steps * self._step_ms
+        return await super().set_return_time(milliseconds)

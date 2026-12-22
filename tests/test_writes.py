@@ -281,14 +281,14 @@ async def test_return_time_is_converted_with_the_family_step(
     assert device.settings.return_time_ms == 200
 
 
-async def test_return_time_must_be_a_multiple_of_the_step(mock_modbus_unit, writes: list) -> None:
-    """A delay the register cannot express is rejected before the bus."""
+async def test_return_time_is_snapped_to_the_step(mock_modbus_unit, writes: list) -> None:
+    """A delay is rounded down to the nearest 40 ms step before the bus."""
     device = EletechsupDevice(
         mock_modbus_unit, synthetic_profile(family=synthetic_family(bus_delay_step_ms=40))
     )
-    with pytest.raises(ValueError, match="multiple of 40"):
-        await device.settings.set_return_time(210)
-    assert writes == []
+    applied = await device.settings.set_return_time(210)
+    assert applied == 200
+    assert [(event.address, event.values) for event in writes] == [(0x00FC, [5])]
 
 
 async def test_return_time_is_limited_by_the_family(mock_modbus_unit, writes: list) -> None:
@@ -302,7 +302,7 @@ async def test_return_time_is_limited_by_the_family(mock_modbus_unit, writes: li
     writes.clear()
     with pytest.raises(ValueOutOfRangeError) as error:
         await device.settings.set_return_time(1040)
-    assert (error.value.minimum, error.value.maximum) == (0, 25)
+    assert (error.value.minimum, error.value.maximum) == (0, 1000)
     assert writes == []
 
 

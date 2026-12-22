@@ -88,9 +88,10 @@ from .registry import (
     profiles_for_family,
     require_profile,
 )
+from .settings import SettingSpec
 from .values import register_word
 
-__version__: Final = "0.18.2"
+__version__: Final = "0.19.0"
 
 __all__ = [
     "BAUDRATE_BY_CODE",
@@ -151,6 +152,7 @@ __all__ = [
     "ResetStyle",
     "ResetUnitRequiredError",
     "ServiceBlock",
+    "SettingSpec",
     "SettingsBlock",
     "TemperatureResolution",
     "TemperatureUnit",

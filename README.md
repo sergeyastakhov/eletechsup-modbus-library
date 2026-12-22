@@ -15,6 +15,9 @@ the caller, and nothing here imports Home Assistant.
 - **Typed blocks and channels.** `digital`, `analog`, `pwm`, `settings` and `service` exist only when
   the family has them; a missing block is `None`, not a stub. Channels expose their value and typed
   setters, and settings are reached by typed members rather than by field names.
+- **Numeric settings as data.** `SettingSpec` describes each writable numeric setting with its name,
+  address, physical and register bounds, step and unit; `SettingsBlock.writable_fields()` lists the
+  ones a family actually has, in register order.
 - **Writes are checked.** Settings writes are confirmed by reading them back, and a device that keeps
   another value raises `ValueNotStoredError`. Corrections that are write-only are marked as such by
   the family. Raw register dumps for diagnostics are read without touching the cached values.
@@ -96,6 +99,7 @@ read-back.
 ## Documentation
 
 - [Device documentation](https://github.com/sergeyastakhov/eletechsup-modbus-library/blob/main/docs/README.md) — how the documentation is organised.
+- [Architecture and public API](https://github.com/sergeyastakhov/eletechsup-modbus-library/blob/main/docs/ARCHITECTURE.md) — data model, class diagrams and the public Python API.
 - [Family overview](https://github.com/sergeyastakhov/eletechsup-modbus-library/blob/main/docs/FAMILIES.md) — what the families share and how they differ.
 - [Changelog](https://github.com/sergeyastakhov/eletechsup-modbus-library/blob/main/CHANGELOG.md) — release notes.
 

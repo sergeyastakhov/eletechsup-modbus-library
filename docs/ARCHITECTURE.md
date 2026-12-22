@@ -58,7 +58,7 @@ profile is the unit the registry returns; the family is shared by all profiles o
 | `min_address`, `max_address` | `int` | Allowed bus addresses for the family |
 | `max_return_time_steps` | `int` | Family's own answer-delay limit in steps of `bus_delay_step_ms` |
 | `baudrates` | `tuple[int, ...]` | Rates the family supports; defaults to every rate in the standard table |
-| `baudrate_codes` | `Mapping[int, int] | None` | Rate-to-register-code map when the family differs from the default table |
+| `baudrate_codes` | `Mapping[int, int] \| None` | Rate-to-register-code map when the family differs from the default table |
 | `parity_codes` | `Mapping[str, int]` | Parity letter (`N`, `O`, `E`) to register code; empty when parity is not writable |
 | `bus_delay_step_ms` | `int` | Milliseconds per answer-delay step, default `1` |
 | `address_writable` | `bool` | Whether the bus address can be written, default `False` |
@@ -67,10 +67,10 @@ profile is the unit the registry returns; the family is shared by all profiles o
 | `bus_settings_need_power_cycle` | `bool` | Whether the family's bus settings need a power cycle, default `True` |
 | `has_product_id` | `bool` | Whether `0x00F7` is a Product ID register, default `True` |
 | `has_return_time` | `bool` | Whether the answer-delay register exists, default `True` |
-| `reset_unit_id` | `int | None` | Special unit id for the reset frame, when the family needs one |
+| `reset_unit_id` | `int \| None` | Special unit id for the reset frame, when the family needs one |
 | `reset_style` | `ResetStyle` | `FRAME`, `SPEED_CODE` or `NONE`, default `FRAME` |
-| `reset_code` | `int | None` | Code written to the speed register when `reset_style` is `SPEED_CODE` |
-| `correction` | `CorrectionKind | None` | `COEFFICIENT`, `ABSOLUTE`, `OFFSET` or no correction |
+| `reset_code` | `int \| None` | Code written to the speed register when `reset_style` is `SPEED_CODE` |
+| `correction` | `CorrectionKind \| None` | `COEFFICIENT`, `ABSOLUTE`, `OFFSET` or no correction |
 | `correction_readback` | `bool` | Whether corrections can be verified by reading them back, default `True` |
 | `setpoints_volatile` | `bool` | Whether written setpoints are lost on power loss, default `False` |
 
@@ -572,8 +572,8 @@ carries the setter's field name and the physical minimum/maximum; a read-back mi
 | Class | Properties and methods |
 |---|---|
 | `Channel` | `index`, `key`, `terminal`; readable `repr` by key |
-| `DigitalOutput` | `value` (last known state, `bool | None`), `set(on)` (one coil/command write through the block) |
-| `DigitalInput` | `value` (`bool | None`) |
+| `DigitalOutput` | `value` (last known state, `bool \| None`), `set(on)` (one coil/command write through the block) |
+| `DigitalInput` | `value` (`bool \| None`) |
 | `AnalogChannel` | `value` in the profile unit, `correction` raw correction word, `set_correction(value)` |
 | `PwmChannel` | `frequency` in hertz, `duty` in percent, `set_frequency(hertz)`, `set_duty(percent)` |
 
@@ -589,9 +589,9 @@ block's validated and verified operation. A channel for a write-only correction 
 | `families(registry=PROFILES)` | Sorted tuple of family keys | — |
 | `family_for(key, registry=PROFILES)` | `DeviceFamily` | `UnknownFamilyError` |
 | `profiles_for_family(family, registry=PROFILES)` | Tuple of profiles in registration order | `UnknownFamilyError` |
-| `profile_for_model(model, registry=PROFILES)` | `DeviceProfile | None` | Looks up by model name only |
-| `profile_for_model_in_family(family, model, registry=PROFILES)` | `DeviceProfile | None` | Also requires the family key to match |
-| `profile_for_product_id(family, value, registry=PROFILES)` | `DeviceProfile | None` | Product IDs are unique only inside one family |
+| `profile_for_model(model, registry=PROFILES)` | `DeviceProfile \| None` | Looks up by model name only |
+| `profile_for_model_in_family(family, model, registry=PROFILES)` | `DeviceProfile \| None` | Also requires the family key to match |
+| `profile_for_product_id(family, value, registry=PROFILES)` | `DeviceProfile \| None` | Product IDs are unique only inside one family |
 | `require_profile(model, registry=PROFILES)` | `DeviceProfile` | `UnknownModelError` |
 
 The built-in `PROFILES` mapping is created from all family `PROFILES` tuples by `build_registry`.

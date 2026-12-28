@@ -66,7 +66,7 @@ class ChannelOutOfRangeError(EletechsupError):
 class ValueOutOfRangeError(EletechsupError):
     """A value is outside the range the protocol accepts."""
 
-    def __init__(self, field: str, value: int, minimum: int, maximum: int) -> None:
+    def __init__(self, field: str, value: float, minimum: float, maximum: float) -> None:
         """Name the field, the value and the accepted range."""
         super().__init__(f"{field} value {value} is outside {minimum}..{maximum}")
         self.field = field

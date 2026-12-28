@@ -57,7 +57,7 @@ def test_every_model_declares_its_channel_count(model: str, channels: int, produ
     assert profile.family is FAMILY_25IO
     assert (profile.digital_inputs, profile.digital_outputs) == (channels, channels)
     assert profile.product_ids == (product,)
-    assert (profile.analog_inputs, profile.pwm_channels) == ((), ())
+    assert (profile.analog_inputs, profile.pwm_outputs) == ((), ())
 
 
 def test_the_family_is_registered() -> None:

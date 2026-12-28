@@ -432,7 +432,7 @@ async def test_an_analog_channel_is_checked_before_a_correction(
     device = EletechsupDevice(mock_modbus_unit, require_profile("N43VD04 10 V"))
 
     with pytest.raises(ChannelOutOfRangeError):
-        await device.analog.write_correction(4, 1000)
+        await device.analog_inputs.write_correction(4, 1000)
     assert writes == []
 
 
@@ -441,5 +441,5 @@ async def test_a_pwm_channel_is_checked_before_a_setpoint(mock_modbus_unit, writ
     device = EletechsupDevice(mock_modbus_unit, require_profile("PWM8A04"))
 
     with pytest.raises(ChannelOutOfRangeError):
-        await device.pwm.write_frequency(3, 1000)
+        await device.pwm_outputs.write_frequency(3, 1000)
     assert writes == []

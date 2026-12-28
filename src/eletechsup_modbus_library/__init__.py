@@ -5,23 +5,25 @@ from __future__ import annotations
 from typing import Final
 
 from .blocks import (
-    AnalogBlock,
+    AnalogInputBlock,
+    AnalogOutputBlock,
     AutoReportSettingsBlock,
     Block,
     Blocks,
     DigitalBlock,
     DualAutoReportSettingsBlock,
-    PwmBlock,
+    PwmOutputBlock,
     RelationSettingsBlock,
     ServiceBlock,
     SettingsBlock,
 )
 from .channels import (
-    AnalogChannel,
+    AnalogInput,
+    AnalogOutputChannel,
     Channel,
     DigitalInput,
     DigitalOutput,
-    PwmChannel,
+    PwmOutput,
 )
 from .commands import DOControlCommand
 from .const import (
@@ -62,6 +64,7 @@ from .families import (
     FAMILY_10IOAXX,
     FAMILY_25IO,
     FAMILY_N4AIA,
+    FAMILY_N4DAC02,
     FAMILY_N4VIA02,
     FAMILY_N43VD04,
     FAMILY_PT21A01,
@@ -76,7 +79,7 @@ from .families import (
 from .families.base import CorrectionKind, ResetStyle
 from .families.family_pt21a01.const import TemperatureUnit
 from .families.family_ptdnc04.const import TemperatureResolution
-from .profiles import AnalogChannelSpec, DeviceProfile, PwmChannelSpec
+from .profiles import AnalogInputSpec, AnalogOutputSpec, DeviceProfile, PwmOutputSpec
 from .registry import (
     PROFILES,
     build_registry,
@@ -91,7 +94,7 @@ from .registry import (
 from .settings import SettingSpec
 from .values import register_word
 
-__version__: Final = "0.19.0"
+__version__: Final = "0.20.0"
 
 __all__ = [
     "BAUDRATE_BY_CODE",
@@ -100,6 +103,7 @@ __all__ = [
     "FAMILY_10IOAXX",
     "FAMILY_25IO",
     "FAMILY_N4AIA",
+    "FAMILY_N4DAC02",
     "FAMILY_N4VIA02",
     "FAMILY_N43VD04",
     "FAMILY_PT21A01",
@@ -125,9 +129,12 @@ __all__ = [
     "SETTINGS_PARITY",
     "SETTINGS_PRODUCT_ID",
     "SETTINGS_RETURN_TIME",
-    "AnalogBlock",
-    "AnalogChannel",
-    "AnalogChannelSpec",
+    "AnalogInput",
+    "AnalogInputBlock",
+    "AnalogInputSpec",
+    "AnalogOutputBlock",
+    "AnalogOutputChannel",
+    "AnalogOutputSpec",
     "AutoReportSettingsBlock",
     "Block",
     "Blocks",
@@ -144,9 +151,9 @@ __all__ = [
     "EletechsupDevice",
     "EletechsupError",
     "Parity",
-    "PwmBlock",
-    "PwmChannel",
-    "PwmChannelSpec",
+    "PwmOutput",
+    "PwmOutputBlock",
+    "PwmOutputSpec",
     "RelationMode",
     "RelationSettingsBlock",
     "ResetStyle",

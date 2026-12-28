@@ -131,16 +131,16 @@ async def test_analog_poll_is_two_requests(mock_modbus_unit, device: EletechsupD
         }
     )
 
-    await device.async_update(device.analog)
+    await device.async_update(device.analog_inputs)
 
     assert [(event.address, event.count) for event in mock_modbus_unit.read_events] == [
         (0x0000, 2),
         (0x0020, 2),
     ]
-    assert device.analog.inputs[0].value == pytest.approx(480.0)
-    assert device.analog.inputs[1].value == pytest.approx(-2.0)
-    assert device.analog.inputs[2].value == pytest.approx(4.98)
-    assert device.analog.inputs[3].value == pytest.approx(35.04)
+    assert device.analog_inputs.inputs[0].value == pytest.approx(480.0)
+    assert device.analog_inputs.inputs[1].value == pytest.approx(-2.0)
+    assert device.analog_inputs.inputs[2].value == pytest.approx(4.98)
+    assert device.analog_inputs.inputs[3].value == pytest.approx(35.04)
 
 
 async def test_current_is_signed_and_voltage_is_not(
@@ -149,10 +149,10 @@ async def test_current_is_signed_and_voltage_is_not(
     """0xFFFF in the current register is -1 mA, not 65 535."""
     mock_modbus_unit.holding.update({0x0000: 0xFFFF, 0x0020: 0xFFFF})
 
-    await device.async_update(device.analog)
+    await device.async_update(device.analog_inputs)
 
-    assert device.analog.inputs[0].value == pytest.approx(-1.0)
-    assert device.analog.inputs[2].value == pytest.approx(655.35)
+    assert device.analog_inputs.inputs[0].value == pytest.approx(-1.0)
+    assert device.analog_inputs.inputs[2].value == pytest.approx(655.35)
 
 
 def test_state_poll_reads_nothing(mock_modbus_unit, device: EletechsupDevice) -> None:
@@ -178,11 +178,11 @@ async def test_correction_is_one_write_without_readback(
     writes = []
     mock_modbus_unit.on_write(writes.append)
 
-    await device.analog.inputs[0].set_correction(1200)
+    await device.analog_inputs.inputs[0].set_correction(1200)
 
     assert [(event.address, event.values) for event in writes] == [(0x0040, [1200])]
     assert mock_modbus_unit.read_events == []
-    assert device.analog.inputs[0].correction is None
+    assert device.analog_inputs.inputs[0].correction is None
 
 
 @pytest.mark.parametrize("value", [0, 0xFFFF])
@@ -193,7 +193,7 @@ async def test_calibration_accepts_any_register_word(
     writes = []
     mock_modbus_unit.on_write(writes.append)
 
-    await device.analog.inputs[0].set_correction(value)
+    await device.analog_inputs.inputs[0].set_correction(value)
 
     assert [(event.address, event.values) for event in writes] == [(0x0040, [value])]
     assert mock_modbus_unit.read_events == []
@@ -208,7 +208,7 @@ async def test_calibration_word_is_checked_before_the_bus(
     mock_modbus_unit.on_write(writes.append)
 
     with pytest.raises(ValueError, match="outside"):
-        await device.analog.inputs[0].set_correction(value)
+        await device.analog_inputs.inputs[0].set_correction(value)
 
     assert writes == []
 
@@ -258,7 +258,7 @@ async def test_polling_never_writes_the_auto_report_register(
     mock_modbus_unit.on_write(writes.append)
 
     await device.async_update(device.settings)
-    await device.async_update(device.analog)
+    await device.async_update(device.analog_inputs)
 
     assert writes == []
     assert mock_modbus_unit.holding[0x00FA] == 10
@@ -353,7 +353,7 @@ async def test_service_block_is_read_only_on_demand(
     """0x00A0-0x00A3 is not part of a poll; a caller reads it explicitly."""
     mock_modbus_unit.holding.update({0x00A0: 1000, 0x00A1: 1000, 0x00A2: 1000, 0x00A3: 1000})
 
-    await device.async_update(device.analog)
+    await device.async_update(device.analog_inputs)
     assert 0x00A0 not in [event.address for event in mock_modbus_unit.read_events]
 
     service = device.service
@@ -390,9 +390,9 @@ async def test_register_validators_reject_bad_types_and_overflow(
 ) -> None:
     """The field validators reject a boolean and a word above 16 bits."""
     with pytest.raises(ValueError, match="integer"):
-        await device.analog.inputs[0].set_correction(True)
+        await device.analog_inputs.inputs[0].set_correction(True)
     with pytest.raises(ValueError, match="outside"):
-        await device.analog.inputs[0].set_correction(0x10000)
+        await device.analog_inputs.inputs[0].set_correction(0x10000)
 
     await device.settings.factory_reset()
 

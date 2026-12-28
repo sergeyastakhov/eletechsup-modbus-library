@@ -9,6 +9,7 @@ from .errors import UnknownFamilyError, UnknownModelError
 from .families.family_10ioaxx import PROFILES as PROFILES_10IOAXX
 from .families.family_25io import PROFILES as PROFILES_25IO
 from .families.family_n4aia import PROFILES as PROFILES_N4AIA
+from .families.family_n4dac02 import PROFILES as PROFILES_N4DAC02
 from .families.family_n4via02 import PROFILES as PROFILES_N4VIA02
 from .families.family_n43vd04 import PROFILES as PROFILES_N43VD04
 from .families.family_pt21a01 import PROFILES as PROFILES_PT21A01
@@ -53,6 +54,7 @@ _BUILTIN_PROFILES: Final[tuple[DeviceProfile, ...]] = (
     *PROFILES_10IOAXX,
     *PROFILES_R4D7G04,
     *PROFILES_N4AIA,
+    *PROFILES_N4DAC02,
     *PROFILES_N4VIA02,
     *PROFILES_N43VD04,
     *PROFILES_PWM8A04,

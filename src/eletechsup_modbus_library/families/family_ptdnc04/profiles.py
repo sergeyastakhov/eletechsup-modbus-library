@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Final
 
-from eletechsup_modbus_library.profiles import AnalogChannelSpec, DeviceProfile
+from eletechsup_modbus_library.profiles import AnalogInputSpec, DeviceProfile
 
 from .family import FAMILY_PTDNC04
 
@@ -20,13 +20,13 @@ RANGES: Final[dict[str, tuple[float, float]]] = {
 _TEMPERATURE_SCALES: Final = ((0, 0.1), (1, 0.01))
 
 
-def _channels(minimum: float, maximum: float) -> tuple[AnalogChannelSpec, ...]:
+def _channels(minimum: float, maximum: float) -> tuple[AnalogInputSpec, ...]:
     """Return the eight channels of one range version."""
     return tuple(
         channel
         for index in range(4)
         for channel in (
-            AnalogChannelSpec(
+            AnalogInputSpec(
                 key=f"t{index}",
                 terminal=f"P{index + 1}",
                 quantity="temperature",
@@ -37,7 +37,7 @@ def _channels(minimum: float, maximum: float) -> tuple[AnalogChannelSpec, ...]:
                 maximum=maximum,
                 scale_values=_TEMPERATURE_SCALES,
             ),
-            AnalogChannelSpec(
+            AnalogInputSpec(
                 key=f"r{index}",
                 terminal=f"P{index + 1}",
                 quantity="resistance",

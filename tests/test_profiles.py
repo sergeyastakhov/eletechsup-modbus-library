@@ -29,7 +29,7 @@ from eletechsup_modbus_library import (
 from eletechsup_modbus_library.families.family_10ioaxx import build as build_10ioaxx
 from eletechsup_modbus_library.families.family_r4d7g04 import build as build_r4d7g04
 from eletechsup_modbus_library.families.family_ryr import build as build_ryr
-from eletechsup_modbus_library.profiles import AnalogChannelSpec, PwmChannelSpec
+from eletechsup_modbus_library.profiles import AnalogInputSpec, AnalogOutputSpec, PwmOutputSpec
 
 
 def _pending_build(unit: object, profile: object) -> Blocks:
@@ -52,6 +52,7 @@ MODELS = [
     "N4AIA08",
     "N4AIB16",
     "N4AIC24",
+    "N4DAC02",
     "N4VIA02 1 A",
     "N4VIA02 2 A",
     "N4VIA02 5 A",
@@ -81,6 +82,7 @@ def test_builtin_registry_holds_all_families() -> None:
         "25io",
         "n43vd04",
         "n4aia",
+        "n4dac02",
         "n4via02",
         "pt21a01",
         "pta9b01",
@@ -302,7 +304,7 @@ def test_temperature_profiles_cover_each_range() -> None:
 
 def test_temperature_limits_live_on_the_channel() -> None:
     """The nominal range is a channel fact, not a table keyed by a variant."""
-    pt21: AnalogChannelSpec = require_profile("PT21A01 B").analog_inputs[0]
+    pt21: AnalogInputSpec = require_profile("PT21A01 B").analog_inputs[0]
     assert (pt21.minimum, pt21.maximum) == (-40.0, 500.0)
     assert require_profile("PT21A01 A").analog_inputs[0].maximum == 220.0
     assert require_profile("PTA9B01 A").analog_inputs[0].minimum == -20.0
@@ -362,7 +364,7 @@ def test_sensor_type_is_not_a_variant() -> None:
     "channel",
     [
         pytest.param(
-            AnalogChannelSpec(
+            AnalogInputSpec(
                 key="t",
                 terminal="CH0",
                 quantity="temperature",
@@ -373,7 +375,7 @@ def test_sensor_type_is_not_a_variant() -> None:
             id="reversed",
         ),
         pytest.param(
-            AnalogChannelSpec(
+            AnalogInputSpec(
                 key="t",
                 terminal="CH0",
                 quantity="temperature",
@@ -385,7 +387,7 @@ def test_sensor_type_is_not_a_variant() -> None:
         ),
     ],
 )
-def test_channel_limits_without_width_are_rejected(channel: AnalogChannelSpec) -> None:
+def test_channel_limits_without_width_are_rejected(channel: AnalogInputSpec) -> None:
     """A channel whose limits cannot be satisfied is rejected at construction."""
     with pytest.raises(ValueError, match="have no width"):
         synthetic_profile(analog_inputs=(channel,))
@@ -404,8 +406,8 @@ def test_unknown_product_id_is_none() -> None:
 
 def test_analog_channel_decodes_signed_and_scaled_values() -> None:
     """A channel knows its unit, scale and sign."""
-    temperature = AnalogChannelSpec(quantity="temperature", unit="°C", scale=0.1, signed=True)
-    current = AnalogChannelSpec(quantity="current", unit="mA", scale=1.0, signed=True)
+    temperature = AnalogInputSpec(quantity="temperature", unit="°C", scale=0.1, signed=True)
+    current = AnalogInputSpec(quantity="current", unit="mA", scale=1.0, signed=True)
     assert temperature.decode(219) == pytest.approx(21.9)
     assert temperature.decode(0xFF90) == pytest.approx(-11.2)
     assert current.decode(0xFF90) == -112
@@ -489,16 +491,16 @@ def test_profile_without_product_id_is_allowed_when_the_family_has_none() -> Non
     ("channel", "match"),
     [
         (
-            AnalogChannelSpec(quantity="voltage", unit="V", scale=0.01, terminal="V1"),
+            AnalogInputSpec(quantity="voltage", unit="V", scale=0.01, terminal="V1"),
             "key is required",
         ),
         (
-            AnalogChannelSpec(quantity="voltage", unit="V", scale=0.01, key="v1"),
+            AnalogInputSpec(quantity="voltage", unit="V", scale=0.01, key="v1"),
             "terminal is required",
         ),
     ],
 )
-def test_analog_channel_needs_a_key_and_a_terminal(channel: AnalogChannelSpec, match: str) -> None:
+def test_analog_channel_needs_a_key_and_a_terminal(channel: AnalogInputSpec, match: str) -> None:
     """A channel without an identity would be unreachable or ambiguous."""
     with pytest.raises(ValueError, match=match):
         synthetic_profile(analog_inputs=(channel,))
@@ -506,16 +508,16 @@ def test_analog_channel_needs_a_key_and_a_terminal(channel: AnalogChannelSpec, m
 
 def test_duplicate_analog_keys_are_rejected() -> None:
     """Two channels with one key would read the same register."""
-    first = AnalogChannelSpec(quantity="voltage", unit="V", scale=0.01, key="v1", terminal="V1")
-    second = AnalogChannelSpec(quantity="voltage", unit="V", scale=0.01, key="v1", terminal="V2")
+    first = AnalogInputSpec(quantity="voltage", unit="V", scale=0.01, key="v1", terminal="V1")
+    second = AnalogInputSpec(quantity="voltage", unit="V", scale=0.01, key="v1", terminal="V2")
     with pytest.raises(ValueError, match="duplicate analog channel key"):
         synthetic_profile(analog_inputs=(first, second))
 
 
 def test_duplicate_analog_terminals_are_rejected() -> None:
     """Two channels cannot claim the same terminal."""
-    first = AnalogChannelSpec(quantity="voltage", unit="V", scale=0.01, key="v1", terminal="V1")
-    second = AnalogChannelSpec(quantity="voltage", unit="V", scale=0.01, key="v2", terminal="V1")
+    first = AnalogInputSpec(quantity="voltage", unit="V", scale=0.01, key="v1", terminal="V1")
+    second = AnalogInputSpec(quantity="voltage", unit="V", scale=0.01, key="v2", terminal="V1")
     with pytest.raises(ValueError, match="duplicate analog channel terminal"):
         synthetic_profile(analog_inputs=(first, second))
 
@@ -523,25 +525,25 @@ def test_duplicate_analog_terminals_are_rejected() -> None:
 def test_pwm_channel_needs_a_key_and_a_terminal() -> None:
     """A PWM channel without an identity would be unreachable or ambiguous."""
     with pytest.raises(ValueError, match="PWM channel key is required"):
-        synthetic_profile(pwm_channels=(PwmChannelSpec(key="", terminal="P1"),))
+        synthetic_profile(pwm_outputs=(PwmOutputSpec(key="", terminal="P1"),))
     with pytest.raises(ValueError, match="PWM channel terminal is required"):
-        synthetic_profile(pwm_channels=(PwmChannelSpec(key="pwm_1", terminal=""),))
+        synthetic_profile(pwm_outputs=(PwmOutputSpec(key="pwm_1", terminal=""),))
 
 
 def test_duplicate_pwm_keys_and_terminals_are_rejected() -> None:
     """Two PWM channels cannot share a key or a terminal."""
     with pytest.raises(ValueError, match="duplicate PWM channel key"):
         synthetic_profile(
-            pwm_channels=(
-                PwmChannelSpec(key="pwm_1", terminal="P1"),
-                PwmChannelSpec(key="pwm_1", terminal="P2"),
+            pwm_outputs=(
+                PwmOutputSpec(key="pwm_1", terminal="P1"),
+                PwmOutputSpec(key="pwm_1", terminal="P2"),
             )
         )
     with pytest.raises(ValueError, match="duplicate PWM channel terminal"):
         synthetic_profile(
-            pwm_channels=(
-                PwmChannelSpec(key="pwm_1", terminal="P1"),
-                PwmChannelSpec(key="pwm_2", terminal="P1"),
+            pwm_outputs=(
+                PwmOutputSpec(key="pwm_1", terminal="P1"),
+                PwmOutputSpec(key="pwm_2", terminal="P1"),
             )
         )
 
@@ -550,31 +552,107 @@ def test_duplicate_pwm_keys_and_terminals_are_rejected() -> None:
     ("channel", "match"),
     [
         pytest.param(
-            PwmChannelSpec(key="pwm_1", terminal="P1", frequency_min=100, frequency_max=100),
+            PwmOutputSpec(key="pwm_1", terminal="P1", frequency_min=100, frequency_max=100),
             "frequency limits",
             id="frequency-empty",
         ),
         pytest.param(
-            PwmChannelSpec(key="pwm_1", terminal="P1", frequency_min=-1),
+            PwmOutputSpec(key="pwm_1", terminal="P1", frequency_min=-1),
             "frequency limits",
             id="frequency-negative",
         ),
         pytest.param(
-            PwmChannelSpec(key="pwm_1", terminal="P1", duty_max=101),
+            PwmOutputSpec(key="pwm_1", terminal="P1", duty_max=101),
             "duty limits",
             id="duty-above",
         ),
         pytest.param(
-            PwmChannelSpec(key="pwm_1", terminal="P1", duty_min=50, duty_max=50),
+            PwmOutputSpec(key="pwm_1", terminal="P1", duty_min=50, duty_max=50),
             "duty limits",
             id="duty-empty",
         ),
     ],
 )
-def test_pwm_limits_must_have_width(channel: PwmChannelSpec, match: str) -> None:
+def test_pwm_limits_must_have_width(channel: PwmOutputSpec, match: str) -> None:
     """A channel whose limits are empty cannot accept any setpoint."""
     with pytest.raises(ValueError, match=match):
-        synthetic_profile(pwm_channels=(channel,))
+        synthetic_profile(pwm_outputs=(channel,))
+
+
+@pytest.mark.parametrize(
+    ("output", "match"),
+    [
+        pytest.param(
+            AnalogOutputSpec(key="", terminal="O1", minimum=0.05, maximum=5.4, scale=0.01),
+            "analog output key is required",
+            id="key",
+        ),
+        pytest.param(
+            AnalogOutputSpec(key="out_1", terminal="", minimum=0.05, maximum=5.4, scale=0.01),
+            "analog output terminal is required",
+            id="terminal",
+        ),
+    ],
+)
+def test_analog_output_needs_a_key_and_a_terminal(output: AnalogOutputSpec, match: str) -> None:
+    """An output without identity cannot be addressed or described."""
+    with pytest.raises(ValueError, match=match):
+        synthetic_profile(analog_outputs=(output,))
+
+
+def test_duplicate_analog_output_keys_and_terminals_are_rejected() -> None:
+    """Two outputs cannot share a key or a terminal."""
+    with pytest.raises(ValueError, match="duplicate analog output key"):
+        synthetic_profile(
+            analog_outputs=(
+                AnalogOutputSpec(key="out_1", terminal="O1", minimum=0, maximum=1, scale=0.01),
+                AnalogOutputSpec(key="out_1", terminal="O2", minimum=0, maximum=1, scale=0.01),
+            )
+        )
+    with pytest.raises(ValueError, match="duplicate analog output terminal"):
+        synthetic_profile(
+            analog_outputs=(
+                AnalogOutputSpec(key="out_1", terminal="O1", minimum=0, maximum=1, scale=0.01),
+                AnalogOutputSpec(key="out_2", terminal="O1", minimum=0, maximum=1, scale=0.01),
+            )
+        )
+
+
+@pytest.mark.parametrize(
+    ("output", "match"),
+    [
+        pytest.param(
+            AnalogOutputSpec(key="out_1", terminal="O1", minimum=1, maximum=1, scale=0.01),
+            "have no width",
+            id="empty-range",
+        ),
+        pytest.param(
+            AnalogOutputSpec(key="out_1", terminal="O1", minimum=0, maximum=1, scale=0),
+            "scale must be positive",
+            id="zero-scale",
+        ),
+        pytest.param(
+            AnalogOutputSpec(key="out_1", terminal="O1", minimum=0, maximum=1, scale=-0.01),
+            "scale must be positive",
+            id="negative-scale",
+        ),
+        pytest.param(
+            AnalogOutputSpec(
+                key="out_1",
+                terminal="O1",
+                minimum=float("-inf"),
+                maximum=1,
+                scale=0.01,
+            ),
+            "must be finite",
+            id="infinite",
+        ),
+    ],
+)
+def test_analog_output_limits_must_be_usable(output: AnalogOutputSpec, match: str) -> None:
+    """An output needs a finite width and a positive finite scale."""
+    with pytest.raises(ValueError, match=match):
+        synthetic_profile(analog_outputs=(output,))
 
 
 def test_profile_with_an_id_is_rejected_for_a_family_without_the_register() -> None:
@@ -614,6 +692,7 @@ def test_the_delay_limit_is_required() -> None:
         ("25io", 1, 255),
         ("n43vd04", 40, 25),
         ("n4aia", 40, 25),
+        ("n4dac02", 1, 255),
         ("n4via02", 1, 1000),
         ("pt21a01", 1, 1000),
         ("pta9b01", 1, 255),

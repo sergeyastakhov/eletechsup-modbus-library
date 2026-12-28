@@ -9,7 +9,7 @@ from modbus_connection import ModbusExceptionError
 
 import eletechsup_modbus_library.families as families_package
 from eletechsup_modbus_library import (
-    AnalogBlock,
+    AnalogInputBlock,
     DeviceFamily,
     DigitalBlock,
     EletechsupDevice,
@@ -70,12 +70,12 @@ def test_the_family_builds_the_analog_block(mock_modbus_unit) -> None:
     device = EletechsupDevice(mock_modbus_unit, PROFILE)
 
     assert isinstance(device.digital, DigitalBlock)
-    assert isinstance(device.analog, AnalogBlock)
+    assert isinstance(device.analog_inputs, AnalogInputBlock)
     assert isinstance(device.settings, SettingsBlock)
-    assert [channel.key for channel in device.analog.inputs] == ["i1", "v1", "v2"]
+    assert [channel.key for channel in device.analog_inputs.inputs] == ["i1", "v1", "v2"]
 
     ten = EletechsupDevice(mock_modbus_unit, require_profile("10IOA04"))
-    assert ten.analog is None
+    assert ten.analog_inputs is None
 
 
 async def test_state_poll_is_two_requests(mock_modbus_unit, device: EletechsupDevice) -> None:
@@ -97,46 +97,46 @@ async def test_analog_poll_reads_one_block(mock_modbus_unit, device: EletechsupD
     """Three analog words are one request, and each channel decodes in its unit."""
     mock_modbus_unit.holding.update({0x00A0: 1004, 0x00A1: 500, 0x00A2: 1194})
 
-    await device.async_update(device.analog)
+    await device.async_update(device.analog_inputs)
 
     assert [(event.address, event.count) for event in mock_modbus_unit.read_events] == [(0x00A0, 3)]
-    assert device.analog.inputs[0].key == "i1"
-    assert device.analog.inputs[1].key == "v1"
-    assert device.analog.inputs[2].key == "v2"
-    assert device.analog.inputs[0].value == pytest.approx(10.04)
-    assert device.analog.inputs[1].value == pytest.approx(5.0)
-    assert device.analog.inputs[2].value == pytest.approx(11.94)
+    assert device.analog_inputs.inputs[0].key == "i1"
+    assert device.analog_inputs.inputs[1].key == "v1"
+    assert device.analog_inputs.inputs[2].key == "v2"
+    assert device.analog_inputs.inputs[0].value == pytest.approx(10.04)
+    assert device.analog_inputs.inputs[1].value == pytest.approx(5.0)
+    assert device.analog_inputs.inputs[2].value == pytest.approx(11.94)
 
 
 def test_analog_poll_refuses_a_family_without_channels(mock_modbus_unit) -> None:
     """10IOAXX has no analog block, so there is nothing to poll."""
     device = EletechsupDevice(mock_modbus_unit, require_profile("10IOA04"))
 
-    assert device.analog is None
+    assert device.analog_inputs is None
     assert mock_modbus_unit.read_events == []
 
 
 def test_analog_channel_bounds(device: EletechsupDevice) -> None:
     """The channel tuple is a plain sequence: an index outside it is an IndexError."""
-    assert len(device.analog.inputs) == 3
+    assert len(device.analog_inputs.inputs) == 3
     with pytest.raises(IndexError):
-        device.analog.inputs[3]
-    assert device.analog.inputs[-1] is device.analog.inputs[2]
+        device.analog_inputs.inputs[3]
+    assert device.analog_inputs.inputs[-1] is device.analog_inputs.inputs[2]
 
 
 async def test_correction_read_and_write(mock_modbus_unit, device: EletechsupDevice) -> None:
     """A correction write is confirmed by reading the block back."""
     mock_modbus_unit.holding.update({0x00C0: 1000, 0x00C1: 1000, 0x00C2: 1000})
 
-    await device.analog.async_update_corrections()
-    assert device.analog.inputs[0].correction == 1000
+    await device.analog_inputs.async_update_corrections()
+    assert device.analog_inputs.inputs[0].correction == 1000
 
     writes = []
     mock_modbus_unit.on_write(writes.append)
-    await device.analog.inputs[0].set_correction(1250)
+    await device.analog_inputs.inputs[0].set_correction(1250)
 
     assert [(event.address, event.values) for event in writes] == [(0x00C0, [1250])]
-    assert device.analog.inputs[0].correction == 1250
+    assert device.analog_inputs.inputs[0].correction == 1250
     assert mock_modbus_unit.read_events[-1].address == 0x00C0
 
 
@@ -150,7 +150,7 @@ async def test_correction_reports_a_write_the_device_ignored(
 
     mock_modbus_unit.on_write(keep_old)
     with pytest.raises(ValueNotStoredError) as error:
-        await device.analog.inputs[1].set_correction(1250)
+        await device.analog_inputs.inputs[1].set_correction(1250)
     assert error.value.field == "correction v1"
     assert (error.value.requested, error.value.stored) == (1250, 1000)
 
@@ -163,7 +163,7 @@ async def test_correction_value_is_checked_before_the_bus(
     writes = []
     mock_modbus_unit.on_write(writes.append)
     with pytest.raises(ValueError, match="outside"):
-        await device.analog.inputs[0].set_correction(value)
+        await device.analog_inputs.inputs[0].set_correction(value)
     assert writes == []
 
 
@@ -376,16 +376,16 @@ async def test_correction_validator_rejects_a_non_word(
 ) -> None:
     """A correction is a 16-bit word, and a boolean is not a register value."""
     with pytest.raises(ValueError, match="outside"):
-        await device.analog.inputs[0].set_correction(0x10000)
+        await device.analog_inputs.inputs[0].set_correction(0x10000)
     with pytest.raises(ValueError, match="integer"):
-        await device.analog.inputs[0].set_correction(True)
+        await device.analog_inputs.inputs[0].set_correction(True)
 
 
 def test_analog_operations_are_refused_on_10ioaxx(mock_modbus_unit) -> None:
     """A family without the analog block has no poll and no correction."""
     device = EletechsupDevice(mock_modbus_unit, require_profile("10IOA04"))
 
-    assert device.analog is None
+    assert device.analog_inputs is None
     assert mock_modbus_unit.read_events == []
 
 
@@ -409,7 +409,7 @@ def test_a_build_can_omit_the_settings_block(mock_modbus_unit) -> None:
     device = EletechsupDevice(mock_modbus_unit, replace(PROFILE, family=family))
 
     assert device.settings is None
-    assert isinstance(device.analog, AnalogBlock)
+    assert isinstance(device.analog_inputs, AnalogInputBlock)
 
 
 def test_families_package_rejects_an_unknown_attribute() -> None:
@@ -443,11 +443,11 @@ async def test_analog_values_above_the_nominal_and_exact_current(
     """The reading is passed through, not clamped to the documented full scale."""
     mock_modbus_unit.holding.update({0x00A0: 1991, 0x00A1: 500, 0x00A2: 2688})
 
-    await device.async_update(device.analog)
+    await device.async_update(device.analog_inputs)
 
-    assert device.analog.inputs[0].value == pytest.approx(19.91)
-    assert device.analog.inputs[1].value == pytest.approx(5.0)
-    assert device.analog.inputs[2].value == pytest.approx(26.88)
+    assert device.analog_inputs.inputs[0].value == pytest.approx(19.91)
+    assert device.analog_inputs.inputs[1].value == pytest.approx(5.0)
+    assert device.analog_inputs.inputs[2].value == pytest.approx(26.88)
 
 
 async def test_two_voltage_channels_with_the_same_reading_stay_distinct(
@@ -456,12 +456,12 @@ async def test_two_voltage_channels_with_the_same_reading_stay_distinct(
     """Equal values on V1 and V2 do not merge the channels."""
     mock_modbus_unit.holding.update({0x00A1: 500, 0x00A2: 500})
 
-    await device.async_update(device.analog)
+    await device.async_update(device.analog_inputs)
 
-    assert device.analog.inputs[1].key == "v1"
-    assert device.analog.inputs[2].key == "v2"
-    assert device.analog.inputs[1].value == pytest.approx(5.0)
-    assert device.analog.inputs[2].value == pytest.approx(5.0)
+    assert device.analog_inputs.inputs[1].key == "v1"
+    assert device.analog_inputs.inputs[2].key == "v2"
+    assert device.analog_inputs.inputs[1].value == pytest.approx(5.0)
+    assert device.analog_inputs.inputs[2].value == pytest.approx(5.0)
 
 
 async def test_correction_is_not_applied_twice_by_the_library(
@@ -470,11 +470,11 @@ async def test_correction_is_not_applied_twice_by_the_library(
     """The device already applied the coefficient; the library only decodes the word."""
     mock_modbus_unit.holding.update({0x00A2: 983, 0x00C2: 2000})
 
-    await device.async_update(device.analog)
-    await device.analog.async_update_corrections()
+    await device.async_update(device.analog_inputs)
+    await device.analog_inputs.async_update_corrections()
 
-    assert device.analog.inputs[2].value == pytest.approx(9.83)
-    assert device.analog.inputs[2].correction == 2000
+    assert device.analog_inputs.inputs[2].value == pytest.approx(9.83)
+    assert device.analog_inputs.inputs[2].correction == 2000
 
 
 async def test_correction_survives_a_factory_reset(mock_modbus_unit) -> None:
@@ -493,7 +493,7 @@ async def test_corrections_are_read_as_one_block(
     """The three coefficients are one request, like the analog words."""
     mock_modbus_unit.holding.update({0x00C0: 1000, 0x00C1: 1000, 0x00C2: 1000})
 
-    await device.analog.async_update_corrections()
+    await device.analog_inputs.async_update_corrections()
 
     assert [(event.address, event.count) for event in mock_modbus_unit.read_events] == [(0x00C0, 3)]
 

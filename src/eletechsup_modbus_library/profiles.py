@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 from .const import WORD_MODULUS, WORD_SIGN_BIT
@@ -12,7 +13,7 @@ MAX_DUTY_PERCENT = 100
 
 
 @dataclass(frozen=True, slots=True)
-class AnalogChannelSpec:
+class AnalogInputSpec:
     """One measured channel: what it measures and how to decode a raw word.
 
     The channel is identified by its terminal, not by the quantity: two voltage
@@ -47,7 +48,7 @@ class AnalogChannelSpec:
 
 
 @dataclass(frozen=True, slots=True)
-class PwmChannelSpec:
+class PwmOutputSpec:
     """One PWM output: its terminal and the limits of both setpoints.
 
     A PWM channel carries two numbers instead of one bit: a frequency and a duty
@@ -62,6 +63,23 @@ class PwmChannelSpec:
     frequency_max: int = 20_000
     duty_min: int = 0
     duty_max: int = 100
+
+
+@dataclass(frozen=True, slots=True)
+class AnalogOutputSpec:
+    """One voltage output: its terminal, accepted bounds and channel scale.
+
+    ``minimum`` and ``maximum`` are the accepted setpoint limits, not the
+    nominal output range: the device may accept a slightly wider word range.
+    ``scale`` is the physical value of one register count in volts, the same
+    meaning as ``AnalogInputSpec.scale``.
+    """
+
+    key: str
+    terminal: str
+    minimum: float
+    maximum: float
+    scale: float
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,8 +101,9 @@ class DeviceProfile:
     digital_inputs: int
     digital_outputs: int
     product_ids: tuple[int, ...] = ()
-    analog_inputs: tuple[AnalogChannelSpec, ...] = ()
-    pwm_channels: tuple[PwmChannelSpec, ...] = ()
+    analog_inputs: tuple[AnalogInputSpec, ...] = ()
+    pwm_outputs: tuple[PwmOutputSpec, ...] = ()
+    analog_outputs: tuple[AnalogOutputSpec, ...] = ()
 
     def __post_init__(self) -> None:
         """Reject a profile the library cannot serve."""
@@ -106,7 +125,8 @@ class DeviceProfile:
             message = f"{self.model}: product ID 0 means the register did not answer"
             raise ValueError(message)
         _validate_analog_channels(self.analog_inputs, self.model)
-        _validate_pwm_channels(self.pwm_channels, self.model)
+        _validate_pwm_outputs(self.pwm_outputs, self.model)
+        _validate_analog_outputs(self.analog_outputs, self.model)
 
 
 def _require_family(family: object, model: str) -> None:
@@ -120,7 +140,7 @@ def _require_family(family: object, model: str) -> None:
         raise ValueError(message)
 
 
-def _validate_analog_channels(channels: tuple[AnalogChannelSpec, ...], model: str) -> None:
+def _validate_analog_channels(channels: tuple[AnalogInputSpec, ...], model: str) -> None:
     """Reject a profile whose analog channels cannot be told apart."""
     keys: set[str] = set()
     terminals: set[tuple[str, str]] = set()
@@ -156,7 +176,7 @@ def _validate_analog_channels(channels: tuple[AnalogChannelSpec, ...], model: st
         terminals.add(terminal)
 
 
-def _validate_pwm_channels(channels: tuple[PwmChannelSpec, ...], model: str) -> None:
+def _validate_pwm_outputs(channels: tuple[PwmOutputSpec, ...], model: str) -> None:
     """Reject a profile whose PWM channels cannot be told apart or used."""
     keys: set[str] = set()
     terminals: set[str] = set()
@@ -189,4 +209,39 @@ def _validate_pwm_channels(channels: tuple[PwmChannelSpec, ...], model: str) -> 
         terminals.add(channel.terminal)
 
 
-__all__ = ["AnalogChannelSpec", "DeviceProfile", "PwmChannelSpec"]
+def _validate_analog_outputs(outputs: tuple[AnalogOutputSpec, ...], model: str) -> None:
+    """Reject analog outputs that cannot be told apart or addressed by a value."""
+    keys: set[str] = set()
+    terminals: set[str] = set()
+    for output in outputs:
+        if not output.key:
+            message = f"{model}: analog output key is required"
+            raise ValueError(message)
+        if not output.terminal:
+            message = f"{model}: analog output terminal is required"
+            raise ValueError(message)
+        if output.key in keys:
+            message = f"{model}: duplicate analog output key {output.key!r}"
+            raise ValueError(message)
+        if output.terminal in terminals:
+            message = f"{model}: duplicate analog output terminal {output.terminal!r}"
+            raise ValueError(message)
+        if not all(
+            math.isfinite(value) for value in (output.minimum, output.maximum, output.scale)
+        ):
+            message = f"{model}: {output.key} analog output limits must be finite"
+            raise ValueError(message)
+        if output.minimum >= output.maximum:
+            message = (
+                f"{model}: {output.key} analog output limits "
+                f"{output.minimum}..{output.maximum} have no width"
+            )
+            raise ValueError(message)
+        if output.scale <= 0:
+            message = f"{model}: {output.key} analog output scale must be positive"
+            raise ValueError(message)
+        keys.add(output.key)
+        terminals.add(output.terminal)
+
+
+__all__ = ["AnalogInputSpec", "AnalogOutputSpec", "DeviceProfile", "PwmOutputSpec"]

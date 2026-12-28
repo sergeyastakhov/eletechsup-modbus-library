@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from eletechsup_modbus_library.blocks import (
-    AnalogBlock,
+    AnalogInputBlock,
     AutoReportSettingsBlock,
     Blocks,
     ServiceBlock,
@@ -34,7 +34,7 @@ def build(unit: ModbusUnit, profile: DeviceProfile) -> Blocks:
     """
     settings = AutoReportSettingsBlock(unit, profile, N4VIA02Settings(unit))
     return Blocks(
-        analog=AnalogBlock(
+        analog_inputs=AnalogInputBlock(
             unit,
             profile,
             N4VIA02Measurements(unit),

@@ -6,15 +6,16 @@ the caller, and nothing here imports Home Assistant.
 
 ## What you get
 
-- **Twelve device families** behind one typed API: discrete inputs and relays, analog and
-  temperature measurements, and PWM outputs.
+- **Thirteen device families** behind one typed API: discrete inputs and relays, analog and
+  temperature measurements, PWM outputs and writable analog voltage outputs.
 - **One description per family, one profile per model.** The register map, link parameters,
   correction kind and service window live in a `DeviceFamily`; a `DeviceProfile` adds channel counts,
   Product IDs and channel specifications. Every measurement range is its own profile
   (`N4VIA02 2 A`, `N43VD04 10 V`), so limits live on the channel instead of a variant mechanism.
-- **Typed blocks and channels.** `digital`, `analog`, `pwm`, `settings` and `service` exist only when
-  the family has them; a missing block is `None`, not a stub. Channels expose their value and typed
-  setters, and settings are reached by typed members rather than by field names.
+- **Typed blocks and channels.** `digital`, `analog_inputs`, `pwm_outputs`, `analog_outputs`,
+  `settings` and `service` exist only when the family has them; a missing block is `None`, not a
+  stub. Channels expose their value and typed setters, and settings are reached by typed members
+  rather than by field names.
 - **Numeric settings as data.** `SettingSpec` describes each writable numeric setting with its name,
   address, physical and register bounds, step and unit; `SettingsBlock.writable_fields()` lists the
   ones a family actually has, in register order.
@@ -66,6 +67,12 @@ live-verification status are in the [documentation](https://github.com/sergeyast
 |---|---|---|
 | [![PWM8A04 modules](https://raw.githubusercontent.com/sergeyastakhov/eletechsup-modbus-library/main/docs/images/pwm8a04.webp)](https://raw.githubusercontent.com/sergeyastakhov/eletechsup-modbus-library/main/docs/pwm8a04/images/pwm8a04-variants.png) | **PWM8A04** | Three PWM outputs, each with its own frequency (up to 20 kHz) and duty cycle (up to 100 %). Setpoints do not survive a power cycle; RS485 builds are supported. |
 
+### Analog voltage outputs
+
+| Photo | Family | What it is |
+|---|---|---|
+| ![N4DAC02 module](https://raw.githubusercontent.com/sergeyastakhov/eletechsup-modbus-library/main/docs/n4dac02/images/n4dac02-board.webp) | **N4DAC02** | Two voltage outputs, 0.05–5.40 V on O1 and 0.10–10.25 V on O2, with a channel scale of 0.01 V. Setpoints and output coefficients are writable and survive power cycles. The library returns the stored setpoint and coefficient; it does not measure the output voltage. |
+
 ## Installation
 
 ```bash
@@ -95,6 +102,29 @@ await relay.set(True)
 in physical units, PWM channels expose frequency and duty cycle, and settings such as the relation
 mode, auto-report period or link parameters are written through typed methods and verified by a
 read-back.
+
+### Analog voltage outputs
+
+```python
+from eletechsup_modbus_library import EletechsupDevice, require_profile
+
+device = EletechsupDevice(unit, require_profile("N4DAC02"))
+await device.async_update()
+
+output = device.analog_outputs.outputs[0]
+await output.set_voltage(5.0)
+print(output.value)  # 5.0: the stored setpoint, not a measured voltage
+
+await device.analog_outputs.async_update_coefficients()
+print(output.coefficient)
+```
+
+The accepted setpoint ranges are 0.05–5.40 V on CH1 and 0.10–10.25 V on CH2 with a 0.01 V scale;
+the documented nominal ranges are 0.05–5.00 V and 0.10–10.00 V. `.value` is always the stored
+setpoint in volts, never a measured output. The output coefficient is a separate raw word read on
+demand by `async_update_coefficients()`; changing it does not change `.value`. The actual output
+voltage, load regulation and startup transients depend on the supply and load and are not measured
+by the library.
 
 ## Documentation
 

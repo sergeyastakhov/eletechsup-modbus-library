@@ -8,8 +8,8 @@ import pytest
 
 from eletechsup_modbus_library import (
     FAMILY_N4AIA,
-    AnalogBlock,
-    AnalogChannelSpec,
+    AnalogInputBlock,
+    AnalogInputSpec,
     CorrectionKind,
     DeviceFamily,
     EletechsupDevice,
@@ -92,13 +92,13 @@ async def test_each_model_reads_only_its_own_array(
     """Each model gets its own array; a 24-field block is not read for an 8-channel model."""
     device = EletechsupDevice(mock_modbus_unit, require_profile(model))
 
-    await device.async_update(device.analog)
+    await device.async_update(device.analog_inputs)
 
     assert [
         (event.address, event.count, event.register_type) for event in mock_modbus_unit.read_events
     ] == [(0x0000, count, "input")]
-    assert len(device.analog.inputs) == count
-    assert isinstance(device.analog, AnalogBlock)
+    assert len(device.analog_inputs.inputs) == count
+    assert isinstance(device.analog_inputs, AnalogInputBlock)
     assert device.digital is None
     assert isinstance(device.settings, SettingsBlock)
 
@@ -120,12 +120,12 @@ async def test_analog_poll_reads_one_input_block(
         }
     )
 
-    await device.async_update(device.analog)
+    await device.async_update(device.analog_inputs)
 
     assert [
         (event.address, event.count, event.register_type) for event in mock_modbus_unit.read_events
     ] == [(0x0000, 8, "input")]
-    assert [device.analog.inputs[channel].value for channel in range(8)] == [
+    assert [device.analog_inputs.inputs[channel].value for channel in range(8)] == [
         0.0,
         1.0,
         4.0,
@@ -143,22 +143,22 @@ async def test_b16_and_c24_place_voltage_channels_at_the_end(
     """B16 puts V1+ at index 15; C24 puts V1+ and V2+ at 22 and 23."""
     b16 = EletechsupDevice(mock_modbus_unit, require_profile("N4AIB16"))
     mock_modbus_unit.input.update({0x0000: 100, 0x000F: 2500})
-    await b16.async_update(b16.analog)
-    assert b16.analog.inputs[0].value == pytest.approx(1.0)
-    assert b16.analog.inputs[15].value == pytest.approx(25.0)
+    await b16.async_update(b16.analog_inputs)
+    assert b16.analog_inputs.inputs[0].value == pytest.approx(1.0)
+    assert b16.analog_inputs.inputs[15].value == pytest.approx(25.0)
 
     c24 = EletechsupDevice(mock_modbus_unit, require_profile("N4AIC24"))
     mock_modbus_unit.input.update({0x0016: 500, 0x0017: 1200})
-    await c24.async_update(c24.analog)
-    assert c24.analog.inputs[22].value == pytest.approx(5.0)
-    assert c24.analog.inputs[23].value == pytest.approx(12.0)
+    await c24.async_update(c24.analog_inputs)
+    assert c24.analog_inputs.inputs[22].value == pytest.approx(5.0)
+    assert c24.analog_inputs.inputs[23].value == pytest.approx(12.0)
 
 
 async def test_mirror_and_special_block_are_not_polled(
     mock_modbus_unit, device: EletechsupDevice
 ) -> None:
     """The ordinary poll touches FC04 only, never 0x00A0 or 0x0080."""
-    await device.async_update(device.analog)
+    await device.async_update(device.analog_inputs)
 
     assert [
         (event.address, event.count, event.register_type) for event in mock_modbus_unit.read_events
@@ -172,9 +172,9 @@ async def test_reverse_current_stays_data(
     """Reverse current yields 0 or positive saturation, never a negative value."""
     mock_modbus_unit.input[0] = raw
 
-    await device.async_update(device.analog)
+    await device.async_update(device.analog_inputs)
 
-    assert device.analog.inputs[0].value == pytest.approx(value)
+    assert device.analog_inputs.inputs[0].value == pytest.approx(value)
 
 
 async def test_correction_array_is_one_block_and_device_applies_it(
@@ -184,23 +184,23 @@ async def test_correction_array_is_one_block_and_device_applies_it(
     mock_modbus_unit.input[0] = 377
     mock_modbus_unit.holding.update({0x00C0 + offset: 1000 for offset in range(8)})
 
-    await device.async_update(device.analog)
-    await device.analog.async_update_corrections()
+    await device.async_update(device.analog_inputs)
+    await device.analog_inputs.async_update_corrections()
     assert [(event.address, event.count) for event in mock_modbus_unit.read_events[-1:]] == [
         (0x00C0, 8)
     ]
     writes = []
     mock_modbus_unit.on_write(writes.append)
-    await device.analog.inputs[0].set_correction(1250)
-    await device.analog.inputs[1].set_correction(800)
+    await device.analog_inputs.inputs[0].set_correction(1250)
+    await device.analog_inputs.inputs[1].set_correction(800)
 
     assert [(event.address, event.values) for event in writes] == [
         (0x00C0, [1250]),
         (0x00C1, [800]),
     ]
-    assert device.analog.inputs[0].correction == 1250
-    assert device.analog.inputs[1].correction == 800
-    assert device.analog.inputs[0].value == pytest.approx(3.77)
+    assert device.analog_inputs.inputs[0].correction == 1250
+    assert device.analog_inputs.inputs[1].correction == 800
+    assert device.analog_inputs.inputs[0].value == pytest.approx(3.77)
 
 
 async def test_settings_are_two_windows(mock_modbus_unit, device: EletechsupDevice) -> None:
@@ -286,7 +286,7 @@ async def test_digital_operations_are_refused(mock_modbus_unit, device: Eletechs
 
     assert (PROFILE.digital_inputs, PROFILE.digital_outputs) == (0, 0)
     assert device.digital is None
-    assert isinstance(device.analog, AnalogBlock)
+    assert isinstance(device.analog_inputs, AnalogInputBlock)
     assert isinstance(device.settings, SettingsBlock)
     assert writes == []
 
@@ -347,7 +347,7 @@ def test_layout_rejects_unknown_channel_counts(mock_modbus_unit) -> None:
         correction=CorrectionKind.COEFFICIENT,
     )
     channels = tuple(
-        AnalogChannelSpec(
+        AnalogInputSpec(
             key=f"c{number}",
             terminal=f"I{number}",
             quantity="current",

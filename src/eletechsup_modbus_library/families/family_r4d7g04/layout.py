@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from eletechsup_modbus_library.blocks import (
-    AnalogBlock,
+    AnalogInputBlock,
     Blocks,
     DigitalBlock,
 )
@@ -31,7 +31,7 @@ def build(unit: ModbusUnit, profile: DeviceProfile) -> Blocks:
     settings = R4D7G04SettingsBlock(unit, profile, R4D7G04Settings(unit))
     return Blocks(
         digital=DigitalBlock(unit, profile, R4D7G04State(unit)),
-        analog=AnalogBlock(
+        analog_inputs=AnalogInputBlock(
             unit,
             profile,
             R4D7G04AnalogInputs(unit),

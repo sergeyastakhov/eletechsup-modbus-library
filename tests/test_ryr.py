@@ -56,7 +56,7 @@ def test_every_model_declares_its_relay_count(model: str, channels: int) -> None
     assert profile.family is FAMILY_RYR
     assert (profile.digital_inputs, profile.digital_outputs) == (0, channels)
     assert profile.product_ids == ()
-    assert (profile.analog_inputs, profile.pwm_channels) == ((), ())
+    assert (profile.analog_inputs, profile.pwm_outputs) == ((), ())
 
 
 def test_the_family_is_registered_and_has_no_product_id_lookup() -> None:

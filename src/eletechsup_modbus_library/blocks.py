@@ -7,12 +7,14 @@ raises. Channels of a block are the objects a caller and the integration iterate
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import TYPE_CHECKING, ClassVar, Protocol, runtime_checkable
 
 from modbus_connection.model import ComponentGroup
 
-from .channels import AnalogChannel, DigitalInput, DigitalOutput, PwmChannel
+from .channels import AnalogInput, AnalogOutputChannel, DigitalInput, DigitalOutput, PwmOutput
 from .const import (
     CODE_BY_BAUDRATE,
     FACTORY_RESET_VALUE,
@@ -44,16 +46,17 @@ if TYPE_CHECKING:
     from modbus_connection.model import Component, Raw
 
     from .commands import DOControlCommand
-    from .profiles import AnalogChannelSpec, DeviceProfile, PwmChannelSpec
+    from .profiles import AnalogInputSpec, AnalogOutputSpec, DeviceProfile, PwmOutputSpec
 
 __all__ = [
-    "AnalogBlock",
+    "AnalogInputBlock",
+    "AnalogOutputBlock",
     "AutoReportSettingsBlock",
     "Block",
     "Blocks",
     "DigitalBlock",
     "DualAutoReportSettingsBlock",
-    "PwmBlock",
+    "PwmOutputBlock",
     "RelationSettingsBlock",
     "ServiceBlock",
     "SettingsBlock",
@@ -103,6 +106,13 @@ def _field(component: object, name: str | None) -> int | None:
     if component is None or name is None:
         return None
     return _as_int(getattr(component, name, None))
+
+
+def _channel_word(component: Component, channel: int) -> int | None:
+    """Read one raw value through a component that indexes its channels."""
+    if isinstance(component, _ChannelReader):
+        return _as_int(component.channel_value(channel))
+    return None
 
 
 class Block:
@@ -255,10 +265,10 @@ class DigitalBlock(Block):
         raise UnsupportedOperationError(self._profile.model, "digital output command")
 
 
-class AnalogBlock(Block):
+class AnalogInputBlock(Block):
     """Measurements and their corrections: one channel pair per terminal."""
 
-    name: ClassVar[str] = "analog"
+    name: ClassVar[str] = "analog_inputs"
 
     def __init__(
         self,
@@ -286,7 +296,7 @@ class AnalogBlock(Block):
             None if corrections is None else ComponentGroup(unit, (corrections,))
         )
         self.inputs = tuple(
-            AnalogChannel(self, channel, spec) for channel, spec in enumerate(profile.analog_inputs)
+            AnalogInput(self, channel, spec) for channel, spec in enumerate(profile.analog_inputs)
         )
 
     async def async_update_corrections(self) -> None:
@@ -346,17 +356,127 @@ class AnalogBlock(Block):
             message = f"correction {key}"
             raise ValueNotStoredError(message, value, stored)
 
-    def _measurement_word(self, channel: int, spec: AnalogChannelSpec) -> int | None:
+    def _measurement_word(self, channel: int, spec: AnalogInputSpec) -> int | None:
         """Read one raw measurement, whatever form the component has."""
         if isinstance(self._measurements, _ChannelReader):
             return _as_int(self._measurements.channel_value(channel))
         return _field(self._measurements, spec.key)
 
 
-class PwmBlock(Block):
+class AnalogOutputBlock(Block):
+    """Voltage setpoints and output coefficients, without measured feedback."""
+
+    name: ClassVar[str] = "analog_outputs"
+
+    def __init__(
+        self,
+        unit: ModbusUnit,
+        profile: DeviceProfile,
+        outputs: Component,
+        coefficients: Component,
+    ) -> None:
+        """Read setpoints in the regular poll and coefficients on request."""
+        super().__init__(unit, profile, outputs)
+        self._outputs = outputs
+        self._coefficients = coefficients
+        self._coefficient_group = ComponentGroup(unit, (coefficients,))
+        self.outputs = tuple(
+            AnalogOutputChannel(self, channel, spec)
+            for channel, spec in enumerate(profile.analog_outputs)
+        )
+
+    async def async_update_coefficients(self) -> None:
+        """Read both output coefficients without polling the setpoints."""
+        await self._coefficient_group.async_update()
+
+    async def async_read_raw(self) -> Raw:
+        """Read setpoints and coefficients without changing cached values."""
+        raw = await super().async_read_raw()
+        for space, values in (await self._read_components((self._coefficients,))).items():
+            raw.setdefault(space, {}).update(values)
+        return raw
+
+    def voltage_value(self, channel: int) -> float | None:
+        """Return the stored setpoint of one channel in volts."""
+        spec = self._profile.analog_outputs[channel]
+        raw = _channel_word(self._outputs, channel)
+        return None if raw is None else self._decode_voltage(raw, spec)
+
+    def coefficient_value(self, channel: int) -> int | None:
+        """Return the last read coefficient word of one channel."""
+        return _channel_word(self._coefficients, channel)
+
+    async def write_voltage(self, channel: int, volts: float) -> None:
+        """Write one setpoint, then read the channel back and compare."""
+        spec = self._channel_spec(channel)
+        raw = self._voltage_word(volts, spec)
+        if not isinstance(self._outputs, _ChannelWriter):
+            raise UnsupportedOperationError(self._profile.model, "analog output voltage")
+        await self._outputs.write_channel(channel, raw)
+        await self._group.async_update()
+        stored = _channel_word(self._outputs, channel)
+        if stored != raw:
+            raise ValueNotStoredError("analog output voltage", raw, stored)
+
+    async def write_coefficient(self, channel: int, value: int) -> None:
+        """Write one coefficient and confirm it without touching setpoints."""
+        self._channel_spec(channel)
+        if isinstance(value, bool) or not isinstance(value, int):
+            message = f"expected an integer output coefficient, got {value!r}"
+            raise ValueError(message)
+        if not 0 <= value <= MAX_WORD:
+            raise ValueOutOfRangeError("analog output coefficient", value, 0, MAX_WORD)
+        if not isinstance(self._coefficients, _ChannelWriter):
+            raise UnsupportedOperationError(self._profile.model, "analog output coefficient")
+        await self._coefficients.write_channel(channel, value)
+        await self._coefficient_group.async_update()
+        stored = _channel_word(self._coefficients, channel)
+        if stored != value:
+            raise ValueNotStoredError("analog output coefficient", value, stored)
+
+    def _channel_spec(self, channel: int) -> AnalogOutputSpec:
+        """Return the profile output, refusing an index outside the model."""
+        outputs = self._profile.analog_outputs
+        if not 0 <= channel < len(outputs):
+            raise ChannelOutOfRangeError(channel, len(outputs))
+        return outputs[channel]
+
+    @staticmethod
+    def _decode_voltage(raw: int, spec: AnalogOutputSpec) -> float:
+        """Turn a stored word into volts using the profile scale."""
+        return float(Decimal(raw) * Decimal(str(spec.scale)))
+
+    @staticmethod
+    def _voltage_word(volts: float, spec: AnalogOutputSpec) -> int:
+        """Validate a setpoint and turn it into the raw register word."""
+        if isinstance(volts, bool) or not isinstance(volts, int | float):
+            message = f"expected a finite voltage, got {volts!r}"
+            raise ValueError(message)
+        if not math.isfinite(volts):
+            message = f"expected a finite voltage, got {volts!r}"
+            raise ValueError(message)
+        value = Decimal(str(volts))
+        minimum = Decimal(str(spec.minimum))
+        maximum = Decimal(str(spec.maximum))
+        if not minimum <= value <= maximum:
+            raise ValueOutOfRangeError("analog output voltage", volts, spec.minimum, spec.maximum)
+        units = value / Decimal(str(spec.scale))
+        if units != units.to_integral_value():
+            message = (
+                f"analog output voltage {volts!r} is not a multiple of "
+                f"the channel scale {spec.scale} V"
+            )
+            raise ValueError(message)
+        raw = int(units)
+        if not 0 <= raw <= MAX_WORD:
+            raise ValueOutOfRangeError("analog output word", raw, 0, MAX_WORD)
+        return raw
+
+
+class PwmOutputBlock(Block):
     """PWM setpoints: two registers per channel."""
 
-    name: ClassVar[str] = "pwm"
+    name: ClassVar[str] = "pwm_outputs"
 
     def __init__(
         self,
@@ -370,16 +490,16 @@ class PwmBlock(Block):
         self._frequencies = frequencies
         self._duties = duties
         self.outputs = tuple(
-            PwmChannel(self, channel, spec) for channel, spec in enumerate(profile.pwm_channels)
+            PwmOutput(self, channel, spec) for channel, spec in enumerate(profile.pwm_outputs)
         )
 
     def frequency_value(self, channel: int) -> int | None:
         """Return one channel frequency in hertz."""
-        return self._word(self._frequencies, channel)
+        return _channel_word(self._frequencies, channel)
 
     def duty_value(self, channel: int) -> int | None:
         """Return one channel duty cycle in whole percent."""
-        return self._word(self._duties, channel)
+        return _channel_word(self._duties, channel)
 
     async def write_frequency(self, channel: int, hertz: int) -> None:
         """Write one frequency in a single register and verify it."""
@@ -393,19 +513,12 @@ class PwmBlock(Block):
         limits = (spec.duty_min, spec.duty_max)
         await self._write_setpoint(self._duties, channel, percent, "pwm duty", limits)
 
-    def _channel(self, channel: int) -> PwmChannelSpec:
+    def _channel(self, channel: int) -> PwmOutputSpec:
         """Return the profile channel, refusing an index outside the model."""
-        channels = self._profile.pwm_channels
+        channels = self._profile.pwm_outputs
         if not 0 <= channel < len(channels):
             raise ChannelOutOfRangeError(channel, len(channels))
         return channels[channel]
-
-    @staticmethod
-    def _word(component: Component, channel: int) -> int | None:
-        """Read one raw setpoint through a component that indexes its channels."""
-        if isinstance(component, _ChannelReader):
-            return _as_int(component.channel_value(channel))
-        return None
 
     async def _write_setpoint(
         self,
@@ -422,7 +535,7 @@ class PwmBlock(Block):
             raise UnsupportedOperationError(self._profile.model, label)
         await component.write_channel(channel, value)
         await self._group.async_update()
-        stored = self._word(component, channel)
+        stored = _channel_word(component, channel)
         if stored != value:
             raise ValueNotStoredError(label, value, stored)
 
@@ -771,8 +884,9 @@ class Blocks:
     """The blocks a family has; an absent one is ``None``."""
 
     digital: DigitalBlock | None = None
-    analog: AnalogBlock | None = None
-    pwm: PwmBlock | None = None
+    analog_inputs: AnalogInputBlock | None = None
+    pwm_outputs: PwmOutputBlock | None = None
+    analog_outputs: AnalogOutputBlock | None = None
     settings: SettingsBlock | None = None
     service: ServiceBlock | None = None
 
@@ -780,6 +894,13 @@ class Blocks:
         """Return the existing blocks in a stable order."""
         return tuple(
             block
-            for block in (self.digital, self.analog, self.pwm, self.settings, self.service)
+            for block in (
+                self.digital,
+                self.analog_inputs,
+                self.pwm_outputs,
+                self.analog_outputs,
+                self.settings,
+                self.service,
+            )
             if block is not None
         )

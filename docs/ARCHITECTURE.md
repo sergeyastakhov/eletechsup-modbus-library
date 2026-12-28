@@ -1,6 +1,6 @@
 # Architecture and public API
 
-This document describes the architecture of `eletechsup-modbus-library` 0.19.0: its data model, the
+This document describes the architecture of `eletechsup-modbus-library` 0.20.0: its data model, the
 runtime object graph, the class hierarchy and the public Python API. Device facts and register maps
 are separate documents; start with [`FAMILIES.md`](FAMILIES.md) or the relevant
 `docs/<family>/DEVICE-FACTS.md`.
@@ -14,25 +14,25 @@ register components and the request pacing.
 
 | Layer | Public types | What it does |
 |---|---|---|
-| Metadata | `DeviceFamily`, `DeviceProfile`, `AnalogChannelSpec`, `PwmChannelSpec`, `SettingSpec` | Describes a family, a model and its numeric settings without touching the bus |
+| Metadata | `DeviceFamily`, `DeviceProfile`, `AnalogInputSpec`, `AnalogOutputSpec`, `PwmOutputSpec`, `SettingSpec` | Describes a family, a model and its numeric settings without touching the bus |
 | Registry | `PROFILES`, `build_registry`, `families`, profile lookup functions | Finds a profile by family, model name or Product ID |
 | Facade | `EletechsupDevice` | Binds one profile to one `ModbusUnit`; owns the block graph |
-| Runtime blocks | `Blocks`, `Block`, `DigitalBlock`, `AnalogBlock`, `PwmBlock`, `SettingsBlock`, `ServiceBlock` | Read components, expose channels, perform verified writes |
-| Channel views | `Channel`, `DigitalInput`, `DigitalOutput`, `AnalogChannel`, `PwmChannel` | Typed access to one value of a block |
+| Runtime blocks | `Blocks`, `Block`, `DigitalBlock`, `AnalogInputBlock`, `AnalogOutputBlock`, `PwmOutputBlock`, `SettingsBlock`, `ServiceBlock` | Read components, expose channels, perform verified writes |
+| Channel views | `Channel`, `DigitalInput`, `DigitalOutput`, `AnalogInput`, `AnalogOutputChannel`, `PwmOutput` | Typed access to one value of a block |
 | Register layer | `Component`, `ComponentGroup`, `Raw` from `modbus-connection` | Declarative register ranges, grouping and per-component value cache |
 | Transport | `ModbusUnit` protocol from `modbus-connection` | Executes Modbus requests for one unit |
 
 The important rules are:
 
 - **Metadata is immutable; runtime objects are built from it.** `DeviceFamily`, `DeviceProfile`,
-  `AnalogChannelSpec` and `PwmChannelSpec` are frozen dataclasses. A family's `build(unit, profile)`
-  creates the mutable block objects.
-- **A missing subsystem is `None`, not a stub.** `Blocks.digital`, `analog`, `pwm`, `settings` and
-  `service` are `None` when the family does not have that subsystem. `EletechsupDevice` exposes the
-  same five names directly.
+  `AnalogInputSpec`, `AnalogOutputSpec` and `PwmOutputSpec` are frozen dataclasses. A family's
+  `build(unit, profile)` creates the mutable block objects.
+- **A missing subsystem is `None`, not a stub.** `Blocks.digital`, `analog_inputs`, `pwm_outputs`,
+  `analog_outputs`, `settings` and `service` are `None` when the family does not have that
+  subsystem. `EletechsupDevice` exposes the same six names directly.
 - **Values are last-read values.** Channels and blocks return cached values from the last successful
   read. Before a value has been read, or when the device does not report it, the result is `None`.
-- **The library does not clamp.** `AnalogChannelSpec.minimum` and `maximum` are nominal limits from
+- **The library does not clamp.** `AnalogInputSpec.minimum` and `maximum` are nominal limits from
   the documentation; decoding returns the physical value without clipping it.
 - **Reads and writes are explicit.** The caller decides when to poll and when to write. Writes are
   validated before a frame is built, and operations that promise verification read the value back
@@ -86,14 +86,16 @@ rate table, the address range must fit `1..254`, and a speed-code reset must car
 | `name` | `str` | Human-readable model description |
 | `digital_inputs`, `digital_outputs` | `int` | Numbers of discrete channels; may be zero |
 | `product_ids` | `tuple[int, ...]` | Product IDs reported by the model; required when the family has a Product ID |
-| `analog_inputs` | `tuple[AnalogChannelSpec, ...]` | Measurement channels |
-| `pwm_channels` | `tuple[PwmChannelSpec, ...]` | PWM channels |
+| `analog_inputs` | `tuple[AnalogInputSpec, ...]` | Measurement channels |
+| `pwm_outputs` | `tuple[PwmOutputSpec, ...]` | PWM channels |
+| `analog_outputs` | `tuple[AnalogOutputSpec, ...]` | Writable voltage setpoints |
 
 `DeviceProfile.__post_init__` rejects negative channel counts, missing Product IDs for families
 that have the register, Product IDs declared for families that do not, Product ID `0`, duplicate
-or missing channel keys/terminals, duplicate `scale_values`, and empty limits.
+or missing channel keys/terminals, duplicate `scale_values`, empty limits, and analog-output
+keys/terminals that are duplicated, missing, non-finite or paired with a non-positive step.
 
-`AnalogChannelSpec` describes one measured value:
+`AnalogInputSpec` describes one measured value:
 
 | Field | Meaning |
 |---|---|
@@ -107,12 +109,17 @@ or missing channel keys/terminals, duplicate `scale_values`, and empty limits.
 | `minimum`, `maximum` | Nominal limits, metadata only; readings are not clamped |
 | `scale_values` | Optional `(setting_value, scale)` table when the resolution is a device setting |
 
-`AnalogChannelSpec.decode(raw, *, setting=None)` applies the optional setting-dependent scale,
+`AnalogInputSpec.decode(raw, *, setting=None)` applies the optional setting-dependent scale,
 subtracts the signed-word modulus when `signed` is set, and returns `word * scale`. It does not
 validate against `minimum` or `maximum`.
 
-`PwmChannelSpec` describes one PWM output: `key`, `terminal`, `frequency_min`, `frequency_max`
+`PwmOutputSpec` describes one PWM output: `key`, `terminal`, `frequency_min`, `frequency_max`
 (default `0..20_000` Hz), `duty_min` and `duty_max` (default `0..100` percent).
+
+`AnalogOutputSpec` describes one voltage output: `key`, `terminal`, `minimum`, `maximum` and
+`scale`. The bounds are the accepted setpoint range, not a measured-output range. The profile
+validation rejects duplicate keys or terminals, empty/non-finite boundaries and a non-positive
+scale. The N4DAC02 profile declares `0.05..5.40 V` and `0.10..10.25 V` with a `0.01 V` scale.
 
 `SettingSpec` describes one writable numeric setting: `name`, `address`, the physical
 `minimum`/`maximum`, `step` and `unit`, the register `raw_minimum`/`raw_maximum`, and an `integer`
@@ -121,7 +128,7 @@ range before snapping it to the step; ties go down, matching the old answer-dela
 returns an `int` when `integer` is true and a `float` otherwise. `matches(expected, stored)` accepts a
 read-back value within half a step of the expected one.
 
-The settings that have a `SettingSpec` in 0.19.0 are the auto-report periods (`auto_report`,
+The settings that have a `SettingSpec` in 0.20.0 are the auto-report periods (`auto_report`,
 `auto_report_ai`, `auto_report_di`), the answer delay (`return_time`) and the PTDNC04 restart timeout
 (`timeout`). Mode enums, link registers and channel corrections stay with their typed operations.
 
@@ -139,16 +146,17 @@ EletechsupDevice(
 ```
 
 It stores `modbus_unit` and `profile`, calls `profile.family.build(unit, profile)` and exposes the
-resulting `blocks` container, with the five block attributes copied directly onto the device. The
+resulting `blocks` container, with the six block attributes copied directly onto the device. The
 optional `message_spacing_ms` is a transport setting, not a device register: it must be an integer in
 `0..60000`, sets `unit.set_message_spacing(seconds)` and mirrors the value on
 `SettingsBlock.message_spacing_ms` when a settings block exists.
 
 `Blocks` is a frozen container of optional block instances. `Blocks.present()` returns them in a
-fixed order: `digital`, `analog`, `pwm`, `settings`, `service`. `Block` is the common base for the
-five block classes; it holds the `ModbusUnit`, the `DeviceProfile`, the block's `Component` objects
-and a `ComponentGroup` that pools their register ranges into the fewest requests. Its public
-operations are `async_update()`, `async_read_raw()`, `notify()` and the `profile` property.
+fixed order: `digital`, `analog_inputs`, `pwm_outputs`, `analog_outputs`, `settings`, `service`.
+`Block` is the common base for the six block classes; it holds the `ModbusUnit`, the `DeviceProfile`,
+the block's `Component` objects and a `ComponentGroup` that pools their register ranges into the
+fewest requests. Its public operations are `async_update()`, `async_read_raw()`, `notify()` and
+the `profile` property.
 
 The register and cache layer belongs to `modbus-connection`: a family package defines `Component`
 subclasses in `families/family_<key>/components.py`; a `Block` constructs those components in its
@@ -162,25 +170,26 @@ skips it, but `EletechsupDevice.async_read_raw()` still includes it. The N4VIA02
 current user of a service block.
 
 The family `build` function chooses block classes and components. The resulting composition in
-0.18.2 is:
+0.20.0 is:
 
 | Family key | Family | Block composition |
 |---|---|---|
 | `10ioaxx` | 10IOAXX | `DigitalBlock`, `IOAXXSettingsBlock` |
 | `25io` | 25IO | `DualCommandSetDigitalBlock`, `IO25SettingsBlock` |
-| `n43vd04` | N43VD04 | `AnalogBlock`, `SettingsBlock` |
-| `n4aia` | N4AIA | `AnalogBlock`, `AutoReportSettingsBlock` |
-| `n4via02` | N4VIA02 | `AnalogBlock`, `AutoReportSettingsBlock`, `ServiceBlock` |
-| `pt21a01` | PT21A01 / PT22B01 | `AnalogBlock`, `PT21A01SettingsBlock` |
-| `pta9b01` | PTA9B01 | `AnalogBlock`, `AutoReportSettingsBlock` |
-| `pta9b01_clone` | PTA9B01 clone | `AnalogBlock`, `AutoReportSettingsBlock` |
-| `ptdnc04` | PTDNC04 | `AnalogBlock`, `PTDNC04SettingsBlock` |
-| `pwm8a04` | PWM8A04 | `PwmBlock`, `SettingsBlock` |
-| `r4d7g04` | R4D7G04 | `DigitalBlock`, `AnalogBlock`, `R4D7G04SettingsBlock` |
+| `n43vd04` | N43VD04 | `AnalogInputBlock`, `SettingsBlock` |
+| `n4aia` | N4AIA | `AnalogInputBlock`, `AutoReportSettingsBlock` |
+| `n4dac02` | N4DAC02 | `AnalogOutputBlock`, `SettingsBlock` |
+| `n4via02` | N4VIA02 | `AnalogInputBlock`, `AutoReportSettingsBlock`, `ServiceBlock` |
+| `pt21a01` | PT21A01 / PT22B01 | `AnalogInputBlock`, `PT21A01SettingsBlock` |
+| `pta9b01` | PTA9B01 | `AnalogInputBlock`, `AutoReportSettingsBlock` |
+| `pta9b01_clone` | PTA9B01 clone | `AnalogInputBlock`, `AutoReportSettingsBlock` |
+| `ptdnc04` | PTDNC04 | `AnalogInputBlock`, `PTDNC04SettingsBlock` |
+| `pwm8a04` | PWM8A04 | `PwmOutputBlock`, `SettingsBlock` |
+| `r4d7g04` | R4D7G04 | `DigitalBlock`, `AnalogInputBlock`, `R4D7G04SettingsBlock` |
 | `ryr` | RYR | `RyrDigitalBlock`, `SettingsBlock` |
 
 The same families and their profile models are available at runtime through `families()` and
-`profiles_for_family()`. In 0.18.2:
+`profiles_for_family()`. In 0.20.0:
 
 | Family key | Models |
 |---|---|
@@ -188,6 +197,7 @@ The same families and their profile models are available at runtime through `fam
 | `25io` | `25IOA08`, `25IOB16`, `25IOC32` |
 | `n43vd04` | `N43VD04 5 V`, `N43VD04 10 V`, `N43VD04 20 V` |
 | `n4aia` | `N4AIA08`, `N4AIB16`, `N4AIC24` |
+| `n4dac02` | `N4DAC02` |
 | `n4via02` | `N4VIA02 1 A`, `N4VIA02 2 A`, `N4VIA02 5 A` |
 | `pt21a01` | `PT21A01 A`, `PT21A01 B`, `PT22B01 A`, `PT22B01 B` |
 | `pta9b01` | `PTA9B01 A`, `PTA9B01 B` |
@@ -253,10 +263,11 @@ classDiagram
         +digital_outputs
         +product_ids
         +analog_inputs
-        +pwm_channels
+        +pwm_outputs
+        +analog_outputs
     }
 
-    class AnalogChannelSpec {
+    class AnalogInputSpec {
         +quantity
         +unit
         +scale
@@ -270,7 +281,15 @@ classDiagram
         +decode(raw, setting)
     }
 
-class PwmChannelSpec {
+    class AnalogOutputSpec {
+        +key
+        +terminal
+        +minimum
+        +maximum
+        +scale
+    }
+
+    class PwmOutputSpec {
         +key
         +terminal
         +frequency_min
@@ -294,8 +313,9 @@ class PwmChannelSpec {
     }
 
     DeviceProfile "*" --> "1" DeviceFamily : uses
-    DeviceProfile "1" o-- "0..*" AnalogChannelSpec : analog_inputs
-    DeviceProfile "1" o-- "0..*" PwmChannelSpec : pwm_channels
+    DeviceProfile "1" o-- "0..*" AnalogInputSpec : analog_inputs
+    DeviceProfile "1" o-- "0..*" PwmOutputSpec : pwm_outputs
+    DeviceProfile "1" o-- "0..*" AnalogOutputSpec : analog_outputs
 ```
 
 ### 3.2 Runtime object graph and core class hierarchy
@@ -317,8 +337,9 @@ classDiagram
         +profile
         +blocks
         +digital
-        +analog
-        +pwm
+        +analog_inputs
+        +pwm_outputs
+        +analog_outputs
         +settings
         +service
         +message_spacing_ms
@@ -329,8 +350,9 @@ classDiagram
 
     class Blocks {
         +digital
-        +analog
-        +pwm
+        +analog_inputs
+        +pwm_outputs
+        +analog_outputs
         +settings
         +service
         +present()
@@ -352,19 +374,27 @@ classDiagram
         +set_outputs_mask()
         +send_command()
     }
-    class AnalogBlock {
+    class AnalogInputBlock {
         +inputs
         +async_update_corrections()
         +channel_value()
         +correction_value()
         +write_correction()
     }
-    class PwmBlock {
+    class PwmOutputBlock {
         +outputs
         +frequency_value()
         +duty_value()
         +write_frequency()
         +write_duty()
+    }
+    class AnalogOutputBlock {
+        +outputs
+        +async_update_coefficients()
+        +voltage_value()
+        +coefficient_value()
+        +write_voltage()
+        +write_coefficient()
     }
     class SettingsBlock {
         +product_id
@@ -395,21 +425,28 @@ classDiagram
     class DigitalInput {
         +value
     }
-    class AnalogChannel {
+    class AnalogInput {
         +value
         +correction
         +set_correction()
     }
-    class PwmChannel {
+    class PwmOutput {
         +frequency
         +duty
         +set_frequency()
         +set_duty()
     }
+    class AnalogOutputChannel {
+        +value
+        +coefficient
+        +set_voltage()
+        +set_coefficient()
+    }
 
     class DeviceProfile
-    class AnalogChannelSpec
-    class PwmChannelSpec
+    class AnalogInputSpec
+    class AnalogOutputSpec
+    class PwmOutputSpec
     class SettingSpec
 
     EletechsupDevice "1" *-- "1" Blocks
@@ -417,24 +454,29 @@ classDiagram
     EletechsupDevice --> "1" ModbusUnit
     Blocks "1" o-- "0..*" Block
     Block <|-- DigitalBlock
-    Block <|-- AnalogBlock
-    Block <|-- PwmBlock
+    Block <|-- AnalogInputBlock
+    Block <|-- AnalogOutputBlock
+    Block <|-- PwmOutputBlock
     Block <|-- SettingsBlock
     Block <|-- ServiceBlock
     DigitalBlock "1" o-- "0..*" DigitalOutput
     DigitalBlock "1" o-- "0..*" DigitalInput
-    AnalogBlock "1" o-- "0..*" AnalogChannel
-    PwmBlock "1" o-- "0..*" PwmChannel
+    AnalogInputBlock "1" o-- "0..*" AnalogInput
+    AnalogOutputBlock "1" o-- "0..*" AnalogOutputChannel
+    PwmOutputBlock "1" o-- "0..*" PwmOutput
     Channel <|-- DigitalOutput
     Channel <|-- DigitalInput
-    Channel <|-- AnalogChannel
-    Channel <|-- PwmChannel
+    Channel <|-- AnalogInput
+    Channel <|-- AnalogOutputChannel
+    Channel <|-- PwmOutput
     DigitalOutput --> "1" DigitalBlock : delegates
     DigitalInput --> "1" DigitalBlock : delegates
-    AnalogChannel --> "1" AnalogBlock : delegates
-    PwmChannel --> "1" PwmBlock : delegates
-    AnalogChannel ..> AnalogChannelSpec
-    PwmChannel ..> PwmChannelSpec
+    AnalogInput --> "1" AnalogInputBlock : delegates
+    AnalogOutputChannel --> "1" AnalogOutputBlock : delegates
+    PwmOutput --> "1" PwmOutputBlock : delegates
+    AnalogInput ..> AnalogInputSpec
+    AnalogOutputChannel ..> AnalogOutputSpec
+    PwmOutput ..> PwmOutputSpec
     SettingsBlock ..> SettingSpec : writable_fields()
     Block "1" o-- "0..*" Component : pools
     Block --> "1" ComponentGroup : groups
@@ -449,7 +491,7 @@ components as an aggregate so it does not imply that components are public objec
 
 The core hierarchy above is always present. Families that need different wire behaviour or
 additional typed settings subclass one of the core blocks; the table is the complete set of
-specializations in 0.18.2.
+specializations in 0.20.0.
 
 | Class | Base class(es) | Family | Additional public API |
 |---|---|---|---|
@@ -496,7 +538,7 @@ the transport's pacer serialises requests on the wire.
 | `modbus_unit` | The unit passed to the constructor |
 | `profile` | The `DeviceProfile` passed to the constructor |
 | `blocks` | The `Blocks` container returned by the family builder |
-| `digital`, `analog`, `pwm`, `settings`, `service` | Direct references to the corresponding blocks, or `None` |
+| `digital`, `analog_inputs`, `pwm_outputs`, `analog_outputs`, `settings`, `service` | Direct references to the corresponding blocks, or `None` |
 | `message_spacing_ms` | The configured pause in milliseconds, or `None` when not configured |
 | `set_message_spacing(milliseconds)` | Set `0..60000` ms; forwards seconds to the unit and mirrors the value on the settings block; invalid values raise `ValueError` |
 | `async_update(*blocks)` | Poll the selected blocks, or every present polled block when no argument is given. A `ModbusError` in one block does not stop the others; the first error is re-raised after all blocks have been attempted. Blocks with `polled = False` are skipped |
@@ -510,10 +552,11 @@ tasks or owns an event loop.
 | Class | Key public members |
 |---|---|
 | `Block` | `profile`; `async_update()`, `async_read_raw()`, `notify()`; class variables `name` and `polled` |
-| `Blocks` | Fields `digital`, `analog`, `pwm`, `settings`, `service`; `present()` returns the non-`None` blocks in that order |
+| `Blocks` | Fields `digital`, `analog_inputs`, `pwm_outputs`, `analog_outputs`, `settings`, `service`; `present()` returns the non-`None` blocks in that order |
 | `DigitalBlock` | `outputs`, `inputs`; `outputs_mask`, `inputs_mask`; `output_bit(channel)`, `input_bit(channel)`; `write_output(channel, *, on)`, `set_outputs_mask(mask)`, `send_command(channel, command, *, delay_seconds=None)` |
-| `AnalogBlock` | `inputs`; `async_update_corrections()`; `channel_value(channel)`, `correction_value(channel)`, `write_correction(channel, value)` |
-| `PwmBlock` | `outputs`; `frequency_value(channel)`, `duty_value(channel)`, `write_frequency(channel, hertz)`, `write_duty(channel, percent)` |
+| `AnalogInputBlock` | `inputs`; `async_update_corrections()`; `channel_value(channel)`, `correction_value(channel)`, `write_correction(channel, value)` |
+| `AnalogOutputBlock` | `outputs`; `async_update_coefficients()`; `voltage_value(channel)`, `coefficient_value(channel)`, `write_voltage(channel, volts)`, `write_coefficient(channel, value)` |
+| `PwmOutputBlock` | `outputs`; `frequency_value(channel)`, `duty_value(channel)`, `write_frequency(channel, hertz)`, `write_duty(channel, percent)` |
 | `SettingsBlock` | `product_id`, `address`, `return_time_ms`, `baudrate`, `parity`, `message_spacing_ms`; `writable_fields()`, `set_return_time(milliseconds)`, `set_address(address)`, `set_link(*, baudrate=None, parity=None)`, `factory_reset(*, reset_unit=None)` |
 | `ServiceBlock` | `component`; not part of the normal poll (`polled = False`), included in raw dumps |
 
@@ -524,12 +567,19 @@ Detailed behaviour:
   profile output count, writes one register for up to 16 outputs or two registers for more, then
   reads the group back and raises `ValueNotStoredError` on a mismatch. The base `send_command()`
   raises `UnsupportedOperationError`; RYR and 25IO override it.
-- **`AnalogBlock`** holds one `AnalogChannel` per `AnalogChannelSpec`. Normal polling reads the
+- **`AnalogInputBlock`** holds one `AnalogInput` per `AnalogInputSpec`. Normal polling reads the
   measurements only; corrections are read by `async_update_corrections()`. `write_correction()`
   validates the channel and the 16-bit value, writes through a correction component or a channel
   component, and verifies the value when the family reports `correction_readback = True`. The raw
   dump includes the correction registers when the family has them.
-- **`PwmBlock`** holds one `PwmChannel` per `PwmChannelSpec`. Each of frequency and duty is written
+- **`AnalogOutputBlock`** holds one `AnalogOutputChannel` per `AnalogOutputSpec`. Normal polling
+  reads only the setpoint window; `async_update_coefficients()` reads the output multipliers on
+  demand. `write_voltage()` checks the channel, profile bounds and step before one `FC06`, then
+  reads back the same register window and raises `ValueNotStoredError` on a mismatch.
+  `write_coefficient()` accepts `0..65535`, writes one register and verifies it without changing
+  the setpoint cache. `.value` is the stored setpoint in volts, never a measured output; `.coefficient`
+  is a separate raw word. A raw dump includes both windows without changing cached values.
+- **`PwmOutputBlock`** holds one `PwmOutput` per `PwmOutputSpec`. Each of frequency and duty is written
   as one register, then verified by reading the block back. A frequency of zero is the family's
   way to hold a channel low.
 - **`SettingsBlock`** reads settings from a single component and returns `None` for a field the
@@ -574,8 +624,9 @@ carries the setter's field name and the physical minimum/maximum; a read-back mi
 | `Channel` | `index`, `key`, `terminal`; readable `repr` by key |
 | `DigitalOutput` | `value` (last known state, `bool \| None`), `set(on)` (one coil/command write through the block) |
 | `DigitalInput` | `value` (`bool \| None`) |
-| `AnalogChannel` | `value` in the profile unit, `correction` raw correction word, `set_correction(value)` |
-| `PwmChannel` | `frequency` in hertz, `duty` in percent, `set_frequency(hertz)`, `set_duty(percent)` |
+| `AnalogInput` | `value` in the profile unit, `correction` raw correction word, `set_correction(value)` |
+| `AnalogOutputChannel` | `value` in volts (a stored setpoint), `coefficient` raw word, `set_voltage(volts)`, `set_coefficient(value)` |
+| `PwmOutput` | `frequency` in hertz, `duty` in percent, `set_frequency(hertz)`, `set_duty(percent)` |
 
 Channels are views over the block: reads return the last cached value; writes delegate to the
 block's validated and verified operation. A channel for a write-only correction still exposes
@@ -638,7 +689,7 @@ documented range is the contract.
 
 ### 4.9 Constants and version
 
-`MANUFACTURER` is `"Eletechsup"`; `__version__` is the package version (`0.19.0` in this document).
+`MANUFACTURER` is `"Eletechsup"`; `__version__` is the package version (`0.20.0` in this document).
 
 Common protocol constants exported from the package root:
 
@@ -672,8 +723,9 @@ Family register windows, auto-report registers and other family-specific address
 ### 5.1 Polling and caching
 
 `EletechsupDevice.async_update()` calls each selected block's `async_update()` in the order
-digital, analog, PWM, settings, service. `Block.async_update()` updates its `ComponentGroup`, so a
-block's declared register ranges are grouped into as few requests as the layouts allow. The
+digital, analog inputs, PWM outputs, analog outputs, settings, service. `Block.async_update()`
+updates its `ComponentGroup`, so a block's declared register ranges are grouped into as few
+requests as the layouts allow. The
 components keep the cached values that channels and block properties read. A failed block does not
 prevent the following blocks from being attempted; the first `ModbusError` is raised after the
 loop. `async_read_raw()` is a separate diagnostic path: it reads the raw ranges without replacing
@@ -683,7 +735,8 @@ the cache and without notifying listeners.
 
 Writes are explicit synchronous-to-the-caller coroutines: validate the argument, build and send the
 frame, then optionally read back and verify it. The main verified paths are `set_outputs_mask()`,
-PWM frequency/duty, correction writes with `correction_readback`, and settings writes.
+PWM frequency/duty, analog output voltage/coefficient, correction writes with `correction_readback`,
+and settings writes.
 `send_command()` and `factory_reset()` intentionally do not read back (commands change output later
 or globally; a reset changes the link). A family flag can make a setting unavailable; the library
 then raises `UnsupportedOperationError` before a frame.

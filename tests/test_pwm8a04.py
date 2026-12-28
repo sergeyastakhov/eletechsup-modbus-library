@@ -11,8 +11,8 @@ from eletechsup_modbus_library import (
     ChannelOutOfRangeError,
     EletechsupDevice,
     Parity,
-    PwmBlock,
-    PwmChannelSpec,
+    PwmOutputBlock,
+    PwmOutputSpec,
     ResetStyle,
     SettingsBlock,
     ValueNotStoredError,
@@ -69,14 +69,14 @@ def test_one_profile_without_variants() -> None:
     assert not hasattr(PROFILE, "variants")
     assert PROFILE.product_ids == ()
     assert profile_for_product_id("pwm8a04", 0) is None
-    assert [channel.key for channel in PROFILE.pwm_channels] == ["pwm_1", "pwm_2", "pwm_3"]
-    assert [channel.terminal for channel in PROFILE.pwm_channels] == ["P1", "P2", "P3"]
-    assert [(channel.frequency_min, channel.frequency_max) for channel in PROFILE.pwm_channels] == [
+    assert [channel.key for channel in PROFILE.pwm_outputs] == ["pwm_1", "pwm_2", "pwm_3"]
+    assert [channel.terminal for channel in PROFILE.pwm_outputs] == ["P1", "P2", "P3"]
+    assert [(channel.frequency_min, channel.frequency_max) for channel in PROFILE.pwm_outputs] == [
         (0, 20_000),
         (0, 20_000),
         (0, 20_000),
     ]
-    assert [(channel.duty_min, channel.duty_max) for channel in PROFILE.pwm_channels] == [
+    assert [(channel.duty_min, channel.duty_max) for channel in PROFILE.pwm_outputs] == [
         (0, 100),
         (0, 100),
         (0, 100),
@@ -87,10 +87,10 @@ def test_the_family_has_no_state_and_one_pwm_block(mock_modbus_unit) -> None:
     """The family exposes frequencies, duties and the FB-FF window only."""
     device = EletechsupDevice(mock_modbus_unit, PROFILE)
 
-    assert isinstance(device.pwm, PwmBlock)
+    assert isinstance(device.pwm_outputs, PwmOutputBlock)
     assert isinstance(device.settings, SettingsBlock)
     assert device.digital is None
-    assert [channel.key for channel in device.pwm.outputs] == ["pwm_1", "pwm_2", "pwm_3"]
+    assert [channel.key for channel in device.pwm_outputs.outputs] == ["pwm_1", "pwm_2", "pwm_3"]
     assert PWM8A04Settings.register_ranges == ((0x00FB, 0x00FF),)
 
 
@@ -99,19 +99,23 @@ async def test_pwm_poll_is_two_fc03_windows(mock_modbus_unit, device: Eletechsup
     mock_modbus_unit.holding.update({0x0000: 1000, 0x0001: 500, 0x0002: 20_000})
     mock_modbus_unit.holding.update({0x0070: 10, 0x0071: 50, 0x0072: 100})
 
-    await device.async_update(device.pwm)
+    await device.async_update(device.pwm_outputs)
 
     assert [
         (event.address, event.count, event.register_type) for event in mock_modbus_unit.read_events
     ] == [(0x0000, 3, "holding"), (0x0070, 3, "holding")]
-    assert [device.pwm.outputs[channel].frequency for channel in range(3)] == [1000, 500, 20_000]
-    assert [device.pwm.outputs[channel].duty for channel in range(3)] == [10, 50, 100]
+    assert [device.pwm_outputs.outputs[channel].frequency for channel in range(3)] == [
+        1000,
+        500,
+        20_000,
+    ]
+    assert [device.pwm_outputs.outputs[channel].duty for channel in range(3)] == [10, 50, 100]
 
 
 def test_setpoints_are_none_before_the_first_poll(device: EletechsupDevice) -> None:
     """Nothing is cached: a fresh object reports no values until it reads them."""
-    assert device.pwm.outputs[0].frequency is None
-    assert device.pwm.outputs[0].duty is None
+    assert device.pwm_outputs.outputs[0].frequency is None
+    assert device.pwm_outputs.outputs[0].duty is None
 
 
 async def test_frequency_write_is_one_fc06_and_verified(
@@ -121,10 +125,10 @@ async def test_frequency_write_is_one_fc06_and_verified(
     writes = []
     mock_modbus_unit.on_write(writes.append)
 
-    await device.pwm.outputs[1].set_frequency(1500)
+    await device.pwm_outputs.outputs[1].set_frequency(1500)
 
     assert [(event.address, event.values) for event in writes] == [(0x0001, [1500])]
-    assert device.pwm.outputs[1].frequency == 1500
+    assert device.pwm_outputs.outputs[1].frequency == 1500
 
 
 async def test_duty_write_is_one_fc06_and_verified(
@@ -134,10 +138,10 @@ async def test_duty_write_is_one_fc06_and_verified(
     writes = []
     mock_modbus_unit.on_write(writes.append)
 
-    await device.pwm.outputs[2].set_duty(37)
+    await device.pwm_outputs.outputs[2].set_duty(37)
 
     assert [(event.address, event.values) for event in writes] == [(0x0072, [37])]
-    assert device.pwm.outputs[2].duty == 37
+    assert device.pwm_outputs.outputs[2].duty == 37
 
 
 async def test_a_lost_setpoint_is_not_stored(mock_modbus_unit, device: EletechsupDevice) -> None:
@@ -149,7 +153,7 @@ async def test_a_lost_setpoint_is_not_stored(mock_modbus_unit, device: Eletechsu
     mock_modbus_unit.on_write(keep_old)
 
     with pytest.raises(ValueNotStoredError):
-        await device.pwm.outputs[0].set_frequency(1000)
+        await device.pwm_outputs.outputs[0].set_frequency(1000)
 
 
 @pytest.mark.parametrize(
@@ -164,7 +168,7 @@ async def test_frequency_out_of_range_never_reaches_the_bus(
     mock_modbus_unit.on_write(writes.append)
 
     with pytest.raises(ValueError, match="outside"):
-        await device.pwm.outputs[0].set_frequency(hertz)
+        await device.pwm_outputs.outputs[0].set_frequency(hertz)
 
     assert writes == []
 
@@ -181,7 +185,7 @@ async def test_duty_out_of_range_never_reaches_the_bus(
     mock_modbus_unit.on_write(writes.append)
 
     with pytest.raises(ValueError, match="outside"):
-        await device.pwm.outputs[0].set_duty(percent)
+        await device.pwm_outputs.outputs[0].set_duty(percent)
 
     assert writes == []
 
@@ -300,18 +304,18 @@ def test_digital_state_and_writes_are_refused(mock_modbus_unit, device: Eletechs
 async def test_channel_out_of_range(device: EletechsupDevice) -> None:
     """Three channels are numbered 0..2; the block refuses the one that is missing."""
     with pytest.raises(IndexError):
-        _ = device.pwm.outputs[3]
+        _ = device.pwm_outputs.outputs[3]
     with pytest.raises(ChannelOutOfRangeError):
-        await device.pwm.write_frequency(3, 1000)
+        await device.pwm_outputs.write_frequency(3, 1000)
     with pytest.raises(ChannelOutOfRangeError):
-        await device.pwm.write_duty(3, 50)
+        await device.pwm_outputs.write_duty(3, 50)
 
 
 def test_a_family_without_pwm_refuses(mock_modbus_unit) -> None:
     """A meter has no setpoints, so there is no block to write them to."""
     other = EletechsupDevice(mock_modbus_unit, require_profile("N43VD04 10 V"))
 
-    assert other.pwm is None
+    assert other.pwm_outputs is None
     assert mock_modbus_unit.read_events == []
 
 
@@ -320,11 +324,11 @@ async def test_a_layout_without_pwm_blocks_refuses(mock_modbus_unit) -> None:
     profile = replace(
         require_profile("10IOA04"),
         model="10IOA04-PWM",
-        pwm_channels=(PwmChannelSpec(key="pwm_1", terminal="P1"),),
+        pwm_outputs=(PwmOutputSpec(key="pwm_1", terminal="P1"),),
     )
     device = EletechsupDevice(mock_modbus_unit, profile)
     writes = []
     mock_modbus_unit.on_write(writes.append)
 
-    assert device.pwm is None
+    assert device.pwm_outputs is None
     assert writes == []

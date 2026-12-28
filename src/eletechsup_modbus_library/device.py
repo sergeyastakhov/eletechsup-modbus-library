@@ -53,8 +53,9 @@ class EletechsupDevice:
         if message_spacing_ms is not None:
             self.set_message_spacing(message_spacing_ms)
         self.digital = self._blocks.digital
-        self.analog = self._blocks.analog
-        self.pwm = self._blocks.pwm
+        self.analog_inputs = self._blocks.analog_inputs
+        self.pwm_outputs = self._blocks.pwm_outputs
+        self.analog_outputs = self._blocks.analog_outputs
         self.settings = self._blocks.settings
         self.service = self._blocks.service
 

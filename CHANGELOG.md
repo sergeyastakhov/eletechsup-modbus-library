@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.20.0 - 2026-12-29
+
+The N4DAC02 two-channel voltage output is supported, and the public names now state signal
+direction.
+
+- Added `AnalogOutputSpec`, `AnalogOutputChannel` and `AnalogOutputBlock`; `DeviceProfile.analog_outputs`
+  and `EletechsupDevice.analog_outputs` expose writable voltage setpoints separately from measured
+  analog inputs.
+- Added the `n4dac02` family and the `N4DAC02` profile. `out_1`/`out_2` accept 0.05–5.40 V and
+  0.10–10.25 V with a channel scale of 0.01 V; coefficients accept `0..65535`; addresses 1–254 apply immediately,
+  speed codes 0–4 need a power cycle and code 5 is a factory reset. `.value` is the stored setpoint,
+  not a measured output, and coefficients are read on demand.
+- **Breaking:** renamed `AnalogBlock` → `AnalogInputBlock`, `AnalogChannel` → `AnalogInput`,
+  `PwmBlock` → `PwmOutputBlock`, `PwmChannel` → `PwmOutput`, `AnalogChannelSpec` → `AnalogInputSpec`
+  and `PwmChannelSpec` → `PwmOutputSpec`. Also renamed `Blocks.analog`/`.pwm` and
+  `EletechsupDevice.analog`/`.pwm` to `analog_inputs`/`pwm_outputs`, and
+  `DeviceProfile.pwm_channels` to `pwm_outputs`. There are no compatibility aliases: update imports,
+  attribute access and profile code.
+
 ## 0.19.0 - 2026-12-22
 
 Numeric settings now have a public description that integrations can use to build entities.

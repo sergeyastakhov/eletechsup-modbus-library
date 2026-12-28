@@ -67,6 +67,7 @@ def slow_on_probe(unit: MockModbusUnit) -> MockModbusUnit:
             [("auto_report", 0x00F6), ("return_time", 0x00FC)],
             id="n4aia",
         ),
+        pytest.param("n4dac02", [], id="n4dac02"),
         pytest.param(
             "n4via02",
             [("auto_report", 0x00FA), ("return_time", 0x00FC)],

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from eletechsup_modbus_library.blocks import AnalogBlock, Blocks
+from eletechsup_modbus_library.blocks import AnalogInputBlock, Blocks
 
 from .blocks import PTDNC04SettingsBlock
 from .components import (
@@ -29,7 +29,7 @@ def build(unit: ModbusUnit, profile: DeviceProfile) -> Blocks:
     """
     settings = PTDNC04SettingsBlock(unit, profile, PTDNC04Settings(unit))
     return Blocks(
-        analog=AnalogBlock(
+        analog_inputs=AnalogInputBlock(
             unit,
             profile,
             PTDNC04Measurements(unit),

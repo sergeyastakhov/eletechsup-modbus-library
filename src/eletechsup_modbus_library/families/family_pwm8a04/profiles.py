@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Final
 
-from eletechsup_modbus_library.profiles import DeviceProfile, PwmChannelSpec
+from eletechsup_modbus_library.profiles import DeviceProfile, PwmOutputSpec
 
 from .components import MAX_DUTY, MAX_FREQUENCY
 from .family import FAMILY_PWM8A04
@@ -12,10 +12,10 @@ from .family import FAMILY_PWM8A04
 __all__ = ["PROFILES"]
 
 
-def _channels() -> tuple[PwmChannelSpec, ...]:
+def _channels() -> tuple[PwmOutputSpec, ...]:
     """Return the three PWM channels in register order."""
     return tuple(
-        PwmChannelSpec(
+        PwmOutputSpec(
             key=f"pwm_{number}",
             terminal=f"P{number}",
             frequency_min=0,
@@ -34,6 +34,6 @@ PROFILES: Final[tuple[DeviceProfile, ...]] = (
         name="PWM8A04 three-channel PWM generator",
         digital_inputs=0,
         digital_outputs=0,
-        pwm_channels=_channels(),
+        pwm_outputs=_channels(),
     ),
 )

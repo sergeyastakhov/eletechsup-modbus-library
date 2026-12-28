@@ -10,15 +10,16 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from .blocks import AnalogBlock, DigitalBlock, PwmBlock
-    from .profiles import AnalogChannelSpec, PwmChannelSpec
+    from .blocks import AnalogInputBlock, AnalogOutputBlock, DigitalBlock, PwmOutputBlock
+    from .profiles import AnalogInputSpec, AnalogOutputSpec, PwmOutputSpec
 
 __all__ = [
-    "AnalogChannel",
+    "AnalogInput",
+    "AnalogOutputChannel",
     "Channel",
     "DigitalInput",
     "DigitalOutput",
-    "PwmChannel",
+    "PwmOutput",
 ]
 
 
@@ -68,10 +69,10 @@ class DigitalInput(Channel):
         return self._block.input_bit(self.index)
 
 
-class AnalogChannel(Channel):
+class AnalogInput(Channel):
     """One measured channel: a value in its unit and a correction word."""
 
-    def __init__(self, block: AnalogBlock, index: int, spec: AnalogChannelSpec) -> None:
+    def __init__(self, block: AnalogInputBlock, index: int, spec: AnalogInputSpec) -> None:
         """Bind the channel to its block and to the profile specification."""
         super().__init__(index, spec.key, spec.terminal)
         self._block = block
@@ -92,10 +93,38 @@ class AnalogChannel(Channel):
         await self._block.write_correction(self.index, value)
 
 
-class PwmChannel(Channel):
+class AnalogOutputChannel(Channel):
+    """One voltage output: its stored setpoint and output coefficient."""
+
+    def __init__(self, block: AnalogOutputBlock, index: int, spec: AnalogOutputSpec) -> None:
+        """Bind the channel to its block and to the profile specification."""
+        super().__init__(index, spec.key, spec.terminal)
+        self._block = block
+        self.spec = spec
+
+    @property
+    def value(self) -> float | None:
+        """Return the stored setpoint in volts, not a measured output."""
+        return self._block.voltage_value(self.index)
+
+    @property
+    def coefficient(self) -> int | None:
+        """Return the last read output coefficient word, if any."""
+        return self._block.coefficient_value(self.index)
+
+    async def set_voltage(self, volts: float) -> None:
+        """Write one setpoint in volts and confirm the stored word."""
+        await self._block.write_voltage(self.index, volts)
+
+    async def set_coefficient(self, value: int) -> None:
+        """Write the output coefficient and confirm the stored word."""
+        await self._block.write_coefficient(self.index, value)
+
+
+class PwmOutput(Channel):
     """One PWM output: a frequency and a duty cycle."""
 
-    def __init__(self, block: PwmBlock, index: int, spec: PwmChannelSpec) -> None:
+    def __init__(self, block: PwmOutputBlock, index: int, spec: PwmOutputSpec) -> None:
         """Bind the channel to its block and to the profile specification."""
         super().__init__(index, spec.key, spec.terminal)
         self._block = block

@@ -6,7 +6,7 @@ import pytest
 
 from eletechsup_modbus_library import (
     FAMILY_N43VD04,
-    AnalogBlock,
+    AnalogInputBlock,
     CorrectionKind,
     EletechsupDevice,
     Parity,
@@ -83,10 +83,10 @@ def test_the_family_has_no_state_and_one_settings_window(mock_modbus_unit) -> No
     """The family exposes voltages, coefficients and the FB-FE window only."""
     device = EletechsupDevice(mock_modbus_unit, PROFILE)
 
-    assert isinstance(device.analog, AnalogBlock)
+    assert isinstance(device.analog_inputs, AnalogInputBlock)
     assert isinstance(device.settings, SettingsBlock)
     assert device.digital is None
-    assert len(device.analog.inputs) == 4
+    assert len(device.analog_inputs.inputs) == 4
     assert N43VD04Measurements.register_ranges == ((0x0000, 0x0003),)
     assert N43VD04Corrections.register_ranges == ((0x0070, 0x0073),)
     assert N43VD04Settings.register_ranges == ((0x00FB, 0x00FE),)
@@ -96,12 +96,12 @@ async def test_analog_poll_is_one_fc03_window(mock_modbus_unit, device: Eletechs
     """Four voltages come in one holding request; no FC04 mirror is touched."""
     mock_modbus_unit.holding.update({0x0000: 1003, 0x0001: 499, 0x0002: 498, 0x0003: 1322})
 
-    await device.async_update(device.analog)
+    await device.async_update(device.analog_inputs)
 
     assert [
         (event.address, event.count, event.register_type) for event in mock_modbus_unit.read_events
     ] == [(0x0000, 4, "holding")]
-    assert [device.analog.inputs[channel].value for channel in range(4)] == [
+    assert [device.analog_inputs.inputs[channel].value for channel in range(4)] == [
         10.03,
         4.99,
         4.98,
@@ -115,9 +115,9 @@ async def test_negative_polarity_is_unsigned_data(
     """A reverse input can look like a positive high voltage; no sign is invented."""
     mock_modbus_unit.holding[0x0000] = 1228
 
-    await device.async_update(device.analog)
+    await device.async_update(device.analog_inputs)
 
-    assert device.analog.inputs[0].value == pytest.approx(12.28)
+    assert device.analog_inputs.inputs[0].value == pytest.approx(12.28)
 
 
 async def test_correction_is_read_back_and_not_multiplied_twice(
@@ -125,18 +125,18 @@ async def test_correction_is_read_back_and_not_multiplied_twice(
 ) -> None:
     """The device applies K; the library returns the already-corrected 6.24 V."""
     mock_modbus_unit.holding.update({0x0070 + offset: 1000 for offset in range(4)})
-    await device.analog.async_update_corrections()
+    await device.analog_inputs.async_update_corrections()
     assert [(event.address, event.count) for event in mock_modbus_unit.read_events] == [(0x0070, 4)]
 
     writes = []
     mock_modbus_unit.on_write(writes.append)
-    await device.analog.inputs[0].set_correction(1250)
+    await device.analog_inputs.inputs[0].set_correction(1250)
     assert [(event.address, event.values) for event in writes] == [(0x0070, [1250])]
-    assert device.analog.inputs[0].correction == 1250
+    assert device.analog_inputs.inputs[0].correction == 1250
 
     mock_modbus_unit.holding[0x0000] = 624
-    await device.async_update(device.analog)
-    assert device.analog.inputs[0].value == pytest.approx(6.24)
+    await device.async_update(device.analog_inputs)
+    assert device.analog_inputs.inputs[0].value == pytest.approx(6.24)
 
 
 async def test_settings_are_one_window_without_ff(
